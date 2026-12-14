@@ -5,32 +5,51 @@ Updated with every step. **Done** means built, tested and pushed.
 | Part | State |
 |---|---|
 | Specification, design, logo | Done |
-| Interface, with a simulated engine | Done |
-| Model manager (standalone page) | Done |
-| Engines running on a real GPU | Done for 8 of 10 capabilities, see measurements |
-| Core: storage, queue, GPU lane, API | Built and tested, engines being connected |
-| Interface connected to the core | Planned |
-| MCP server | Built, not yet tried with a real agent |
-| Desktop app and GPU check | Planned |
-| Installers and auto-update | Planned |
-| Builds for Windows, macOS and Linux | Planned |
+| Core: storage, queue, graphics lane, API, downloads, engine installer | Done |
+| 13 capabilities on a real graphics card | Done |
+| Interface connected to the core | Done |
+| Agents over MCP, with rules and questions | Done |
+| Dictation | Done, except trying it with a live microphone |
+| Desktop app: tray, one instance, GPU check and guide | Done on Windows |
+| Automatic updates | Done, tested with a local server. Needs the signing key to go live |
+| Tests on Windows, macOS and Linux | Done, run on every push |
+| Installers | Windows built and tried. macOS and Linux build with the first release |
+| More models (Wan VACE, FLUX 3, voice cloning, rigging) | Planned |
+
+## What has been tried for real
+
+- Every capability below ran through the app's own queue. In the chat window, no bar ever moved back.
+- A second start of null brings the first one forward. A second core on the same folder is refused.
+- Ending the core leaves no engine behind. Downloads resume after a restart and are checked.
+- An agent made a picture and a 3D model, was refused when the answer was no, and saved the file when it was yes. It could not start a download.
+- An installed 0.1.0 found 0.2.0, downloaded it, and installed it at the next start. A changed file was refused.
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
 
-| Job | Model | Time | Most graphics memory |
-|---|---|---|---|
-| Image, 1024 × 1024 | Z-Image Turbo | 18 s | 7.3 GB |
-| Cut-out | BiRefNet v2 | 4 s | 5.0 GB |
-| Video, 2 s at 832 × 480 | Wan 2.2 5B | 5 min | 7.3 GB |
-| Twice the frames | RIFE | 4 s | 5.6 GB |
-| Picture to 3D | TRELLIS.2 | about 2.5 min, or 18 min at full detail | 7.9 GB |
-| Sound effect, 8 s | Stable Audio 3 | 10 s | 2.3 GB |
-| Speech, 8 s | Qwen3-TTS | 25 s | 5.2 GB |
-| Speech, 6 s | Kokoro | 7 s with loading | under 1 GB |
-| Live dictation | Nemotron streaming | 3.5 times faster than speech, on the processor | none |
+| Job | Model | Time |
+|---|---|---|
+| Picture, 1024 × 1024 | Z-Image Turbo | 15 to 30 s, Draft 13 to 20 s, Maximum 35 s |
+| Edit a picture | FLUX.2 Klein 4B | 33 s |
+| Upscale to 4096 × 4096 | Real-ESRGAN | 20 s |
+| Cut-out | BiRefNet v2 | 3 s |
+| Video, 2 s at 832 × 480 | Wan 2.2 5B | 5 min, Draft 2 min |
+| Twice the frames | RIFE | 4 s |
+| Picture to 3D | TRELLIS.2 | 2 min, or 18 min at full detail |
+| Music, 20 s | ACE-Step 1.5 | 99 s |
+| Sound effect, 8 s | Stable Audio 3 | 9 s |
+| Speech, 8 s | Qwen3-TTS | 25 s once loaded, 79 s from cold |
+| Speech, 6 s | Kokoro | 7 s, 22 s from cold |
+| Write down 8 s of speech | Whisper Large v3 | 21 s from cold |
+| Answer, or describe a picture | Qwen3.5 4B | 2 to 10 s |
+| Dictation, after letting go | Nemotron and Herald | 0.2 s exact, 0.9 s cleaned up |
+
+The first start of an engine after installing it adds up to two minutes. Heat and other programs matter: with a video render running beside it and the card at 88 °C, the same picture took 46 to 66 s.
+
+The most graphics memory used was 7.9 GB, by TRELLIS.2 at full detail.
 
 ## Log
 
+- **14 December 2026:** the desktop app. The window shows real work, agents connect, updates install themselves, and builds run on three systems.
 - **14 December 2026:** the core in Rust: storage, queue, graphics lane, downloads, engine installer, library, agents, pipelines, dictation and the local API. Only one null can run at a time. 37 tests.
 
 - **14 December 2026:** specification, loom design, logo, working interface, model manager with 61 models.

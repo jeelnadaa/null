@@ -8,9 +8,9 @@ import { useTheme } from '../weave/theme';
 
 /** One spoken sentence at three clean-up levels, to show what they do. */
 export const SAMPLE: Record<Level, string> = {
-  exact: 'um so make the the lighthouse a bit closer no wait actually further away and uh put fog on the water',
-  clean: 'Make the lighthouse further away, and put fog on the water.',
-  polished: 'Move the lighthouse further away. Add fog on the water.',
+  exact: 'Um, so make the lighthouse further away, and uh put fog on the water, you know, like early morning.',
+  clean: 'So make the lighthouse further away and put fog on the water like early morning.',
+  polished: 'Make the lighthouse further away. Put early morning fog on the water.',
 };
 /** The floating dictation bar: one thread that moves with your voice, live words, then clean-up. */
 export function DictationBar() {

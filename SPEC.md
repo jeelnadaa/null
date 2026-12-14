@@ -1,5 +1,5 @@
 # null: Product & Technical Specification
-### v0.4 draft, 14 December 2026
+### v0.5, 14 December 2026
 
 > **Status:** specification only. No application code exists and no model has been benchmarked on this laptop yet.
 > Model sizes and licence names were read from Hugging Face on the date above. Anything marked **[bench]** is an expectation that must be measured on this machine before it becomes a default.
@@ -467,19 +467,21 @@ A crash in any engine cannot take down the app, the database or another engine.
 | Model ↔ code | Models are described in **manifests** (data). Swapping a model means editing a file, not the app. |
 
 ```
-ai-lab/
-  apps/desktop/          Tauri shell and React UI
-    src/features/{chat,image,video,audio,three-d,language,dictation,
-                  library,models,pipelines,activity,statistics}
-  crates/
-    core/  scheduler/  storage/  downloads/  metrics/  dictation/  api/  mcp/
-  engines/
-    comfy/  tts/  asr/  audio-tools/  rigging/  llama/
-  registry/
-    capabilities/*.json  models/*.json  workflows/*.json
-  clients/{typescript,python,rust}/
-  design/  docs/  tests/
+null/
+  apps/desktop/          the window (React) and src-tauri/, the desktop shell:
+                         tray, hold-to-talk key, updates, `null mcp`
+  crates/core/           the core, one module per concern: jobs (queue and lane),
+                         engines, downloads, assets, agents, tools, mcp, pipelines,
+                         dictation, gpu, db, api
+  engines/voice/         the speech worker (Python), started by the core
+  registry/              models.json, capabilities.json, engines.json, workflows/*.json
+  tools/                 bench (real checks on the GPU), model-manager (standalone)
+  design/  docs/  scripts/
 ```
+
+The core is one crate instead of eight: the modules change together, and one crate builds and tests faster. The boundaries in the table above still hold, because engines are separate programs and everything else goes through the API.
+
+**Only one null runs at a time.** The window checks first and brings the running app forward. Below it, the core holds a lock on the data folder, so no second core can start on it, whatever started it. `null mcp` is a client of the running app, not a second one.
 
 **Adapter contract:** `probe · install · load(model, variant) · run(job) → events · cancel · unload · health`
 
@@ -558,7 +560,7 @@ How: virtualised lists, thumbnails made once at three sizes, media streamed by r
 | Models | `D:\AI-Lab\models` (existing Hugging Face downloads are reused, not copied) |
 | Engines | `D:\AI-Lab\engines` |
 | Assets | `D:\AI-Lab\assets`, named by content hash, so duplicates are stored once |
-| Database | `D:\AI-Lab\lab.db` |
+| Database | `D:\AI-Lab\null.db` |
 | Backups | `D:\AI-Lab\backups`, daily, last 14 kept |
 
 All are outside the code repository, and every path can be changed in Settings. The folder keeps its first name, `AI-Lab`, because models are already stored there.
@@ -805,6 +807,14 @@ Assets, jobs and pipelines are also **resources**, so an agent can read and foll
 - API keys are stored hashed, and Hugging Face tokens in Windows Credential Manager. Some models, such as FLUX 3 Klein, need you to accept terms on their page first.
 - **Dictation is the most sensitive feature.** Audio stays in memory and is deleted after use by default, text history can be switched off or cleared, and chosen apps can be excluded (for example, a password manager).
 - **Statistics never contain prompts, dictated text or file names**, only measurements. They are never sent anywhere.
+
+---
+
+### 11.1 Updates
+
+- null looks for a newer GitHub release at the start and every six hours, downloads it in the background, and installs it at the next start. **Restart now** does it at once, but never while a job runs. It can be switched off.
+- Every update carries a signature. One that does not match the key in the app is refused.
+- A release is made automatically from commits of type `feat`, `fix` and `perf`, for Windows, macOS and Linux (x64 and ARM). The updater sees it only when all six builds and their signatures are there.
 
 ---
 

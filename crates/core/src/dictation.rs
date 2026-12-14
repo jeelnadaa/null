@@ -388,6 +388,20 @@ impl Microphone {
     fn open(wanted: Option<String>) -> Result<Self> {
         let (send, sound) = mpsc::unbounded_channel();
         let (_off, closed) = std::sync::mpsc::channel::<()>();
+        // test builds can listen to a recording (raw 16 kHz mono f32), so that no test ever opens a real microphone
+        if cfg!(debug_assertions)
+            && let Some(file) = std::env::var_os("NULL_TEST_SOUND")
+        {
+            let pcm: Vec<f32> = std::fs::read(file)?.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect();
+            std::thread::spawn(move || {
+                for part in pcm.chunks(1600) {
+                    let _ = send.send(part.to_vec());
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                let _ = closed.recv();
+            });
+            return Ok(Self { name: "A recording".into(), sound, _off });
+        }
         let (tell, told) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let opened = capture(wanted, send);

@@ -128,6 +128,10 @@ export class LoomScene {
     if (s.image && s.image !== image) {
       this.tex?.dispose(); this.tex = new THREE.Texture(s.image); this.tex.flipY = false; this.tex.colorSpace = THREE.NoColorSpace; this.tex.needsUpdate = true;
       this.c.uImg!.value = this.tex;
+    } else if (!s.image && image) {
+      // nothing to show yet: plain cloth in the colour of its kind, never the last piece
+      const [r, g, b] = this.dyes[Math.max(0, KIND_ORDER.indexOf(s.kind ?? 'image'))] ?? [0.8, 0.4, 0.3];
+      this.tex?.dispose(); this.tex = new THREE.DataTexture(new Uint8Array([r! * 255, g! * 255, b! * 255, 255]), 1, 1); this.tex.needsUpdate = true; this.c.uImg!.value = this.tex;
     }
     if (s.phase === 'work' && s.step !== this.lastStep) { this.lastStep = s.step; this.beat = 1; }
     if (before !== s.phase) {
