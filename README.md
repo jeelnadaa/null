@@ -4,7 +4,7 @@
 
 ![A loaf of bread being woven from live pictures, at step 7 of 8](docs/images/weaving.webp)
 
-> **Status:** it works on the developer's computer, and the installers build. The first release comes when updates are signed. [PROGRESS.md](PROGRESS.md) shows what is tested.
+> **Status:** an early version. It is used and measured on Windows with an NVIDIA card. The macOS and Linux apps build, but have not been tried yet. [PROGRESS.md](PROGRESS.md) shows what is tested.
 
 ## What it does
 
@@ -29,7 +29,7 @@
 
 ## Install
 
-Installers for Windows, macOS and Linux will be on the [releases page](https://github.com/jeelnadaa/null/releases). null then keeps itself up to date.
+Get the installer for your system from the [releases page](https://github.com/jeelnadaa/null/releases/latest). null then keeps itself up to date.
 
 | System | File |
 |---|---|
