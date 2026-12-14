@@ -11,7 +11,8 @@ Updated with every step. **Done** means built, tested and pushed.
 | Agents over MCP, with rules and questions | Done |
 | Dictation | Done, except trying it with a live microphone |
 | Desktop app: tray, one instance, GPU check and guide | Done on Windows |
-| Automatic updates | Done, tested with a local server. Needs the signing key to go live |
+| Automatic updates | Live and signed. Tested with a local server; the first real one comes with the next release |
+| First release | [null 0.1.0](https://github.com/jeelnadaa/null/releases/tag/v0.1.0), 14 December 2026 |
 | Tests on Windows, macOS and Linux | Done, run on every push |
 | Installers | All six build (Windows, macOS, Linux, each for x64 and ARM). Only the Windows x64 one has been installed and run |
 | More models (Wan VACE, FLUX 3, voice cloning, rigging) | Planned |
@@ -50,6 +51,7 @@ The most graphics memory used was 7.9 GB, by TRELLIS.2 at full detail.
 
 ## Log
 
+- **14 December 2026:** null 0.1.0 is released for Windows, macOS and Linux, with signed updates.
 - **14 December 2026:** the desktop app. The window shows real work, agents connect, updates install themselves, and builds run on three systems.
 - **14 December 2026:** the core in Rust: storage, queue, graphics lane, downloads, engine installer, library, agents, pipelines, dictation and the local API. Only one null can run at a time. 37 tests.
 
