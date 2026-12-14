@@ -46,8 +46,10 @@ export function JobBar({ job, size }: { job: Job; size?: 'thin' }) {
 export const left = (ms: number) => (ms < 1500 ? 'Almost done' : ms < 60_000 ? `${Math.ceil(ms / 1000)} s left` : `${Math.round(ms / 60_000)} min left`);
 export function jobLine(j: Job): string {
   const p = j.phases[j.phase]!;
-  if (j.state === 'queued') return 'Waiting in the queue'; if (j.state === 'cancelled') return 'Cancelled'; if (j.state === 'failed') return j.error ?? 'Failed'; if (j.state === 'done') return 'Finished';
-  return p.steps && p.unit !== 'parts' ? `${p.label}, ${Math.min(p.steps, j.step + 1)} of ${p.steps} ${p.unit}` : p.label;
+  if (j.state === 'queued') return 'Waiting in the queue'; if (j.state === 'cancelled') return 'Cancelled'; if (j.state === 'failed') return j.error ?? 'Failed'; if (j.state === 'done') return 'Finished'; if (j.note) return j.note;
+  const count = (v: number) => (Number.isInteger(v) ? v : v.toFixed(1));
+  // words are counted as they come: how many there will be is not known
+  return p.steps ? `${p.label}, ${count(Math.min(p.steps, p.unit === 'steps' ? j.step + 1 : j.step))} of ${count(p.steps)} ${p.unit ?? ''}`.trim() : p.unit === 'words' && j.step ? `${p.label}, ${j.step} words` : p.label;
 }
 
 // ------------------------------------------------------------------ overlays

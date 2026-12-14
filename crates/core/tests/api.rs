@@ -1,9 +1,18 @@
 //! The running core, from the outside: who may come in, what they may see, and what survives a restart.
-use null_core::{Core, paths::Paths, types::{Job, JobState, Run}};
+use null_core::{
+    Core,
+    paths::Paths,
+    types::{Job, JobState, Run},
+};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-struct Lab { core: Arc<Core>, url: String, http: reqwest::Client, _dir: tempfile::TempDir }
+struct Lab {
+    core: Arc<Core>,
+    url: String,
+    http: reqwest::Client,
+    _dir: tempfile::TempDir,
+}
 async fn lab() -> Lab {
     let dir = tempfile::tempdir().unwrap();
     // personal notes must not touch the real ones
@@ -13,11 +22,17 @@ async fn lab() -> Lab {
     Lab { url: format!("http://127.0.0.1:{port}"), core, http: reqwest::Client::new(), _dir: dir }
 }
 impl Lab {
-    async fn own(&self, method: &str, path: &str, body: Value) -> (u16, Value) { self.ask(method, path, &self.core.key, body, &[]).await }
+    async fn own(&self, method: &str, path: &str, body: Value) -> (u16, Value) {
+        self.ask(method, path, &self.core.key, body, &[]).await
+    }
     async fn ask(&self, method: &str, path: &str, key: &str, body: Value, headers: &[(&str, &str)]) -> (u16, Value) {
         let mut r = self.http.request(method.parse().unwrap(), format!("{}{path}", self.url)).bearer_auth(key);
-        for (k, v) in headers { r = r.header(*k, *v); }
-        if method != "GET" { r = r.json(&body); }
+        for (k, v) in headers {
+            r = r.header(*k, *v);
+        }
+        if method != "GET" {
+            r = r.json(&body);
+        }
         let r = r.send().await.unwrap();
         (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
     }
@@ -36,7 +51,13 @@ impl Lab {
 #[tokio::test]
 async fn only_known_callers_come_in() {
     let l = lab().await;
-    let get = |h: Vec<(&'static str, String)>| { let mut r = l.http.get(format!("{}/v1/state", l.url)); for (k, v) in h { r = r.header(k, v); } async move { r.send().await.unwrap().status().as_u16() } };
+    let get = |h: Vec<(&'static str, String)>| {
+        let mut r = l.http.get(format!("{}/v1/state", l.url));
+        for (k, v) in h {
+            r = r.header(k, v);
+        }
+        async move { r.send().await.unwrap().status().as_u16() }
+    };
     let key = format!("Bearer {}", l.core.key);
     assert_eq!(get(vec![]).await, 401, "no key");
     assert_eq!(get(vec![("authorization", "Bearer wrong".into())]).await, 401, "wrong key");
@@ -56,17 +77,35 @@ async fn an_agent_is_kept_to_its_project_and_rules() {
     let mine = l.picture("mine.png").await; // in the first project, which is not the agent's
     let id = mine["id"].as_str().unwrap();
 
-    for (m, path) in [("GET", "/v1/state"), ("GET", "/v1/events"), ("GET", "/v1/agents"), ("GET", "/v1/runs"), ("PUT", "/v1/settings/look"), ("GET", "/v1/dictation"), ("POST", "/v1/models/kokoro/download"), ("POST", "/v1/models/kokoro/delete"), ("POST", "/v1/approvals/x"), ("PUT", "/v1/agents/robot"), ("DELETE", "/v1/bin")] {
+    for (m, path) in [
+        ("GET", "/v1/state"),
+        ("GET", "/v1/events"),
+        ("GET", "/v1/agents"),
+        ("GET", "/v1/runs"),
+        ("PUT", "/v1/settings/look"),
+        ("GET", "/v1/dictation"),
+        ("POST", "/v1/models/kokoro/download"),
+        ("POST", "/v1/models/kokoro/delete"),
+        ("POST", "/v1/approvals/x"),
+        ("PUT", "/v1/agents/robot"),
+        ("DELETE", "/v1/bin"),
+    ] {
         assert_eq!(l.ask(m, path, &key, json!({}), &[]).await.0, 403, "{m} {path}");
     }
-    for path in [format!("/v1/assets/{id}"), format!("/v1/assets/{id}/file"), format!("/v1/assets/{id}/thumb")] { assert_eq!(l.ask("GET", &path, &key, Value::Null, &[]).await.0, 404, "{path}"); }
+    for path in [format!("/v1/assets/{id}"), format!("/v1/assets/{id}/file"), format!("/v1/assets/{id}/thumb")] {
+        assert_eq!(l.ask("GET", &path, &key, Value::Null, &[]).await.0, 404, "{path}");
+    }
     assert_eq!(l.ask("GET", "/v1/assets", &key, Value::Null, &[]).await.1["assets"], json!([]));
     assert_eq!(l.ask("DELETE", &format!("/v1/assets/{id}"), &key, json!({}), &[]).await.0, 403, "deleting starts as a question");
     let (code, v) = l.ask("POST", "/v1/tools/get_asset", &key, json!({"id": id}), &[]).await;
     assert_eq!(code, 422, "{v}");
     // nothing is downloaded, so the agent is told what is missing and nothing starts
     let (code, v) = l.ask("POST", "/v1/jobs", &key, json!({"capability": "image.generate", "prompt": "a chair", "fetch": true}), &[]).await;
-    if code == 409 { assert_eq!(v["code"], "model_required"); } else { panic!("{code} {v}"); }
+    if code == 409 {
+        assert_eq!(v["code"], "model_required");
+    } else {
+        panic!("{code} {v}");
+    }
     assert!(!l.core.downloads.busy(), "an agent cannot start a download");
     // a rule set to never
     l.own("PUT", "/v1/agents/robot", json!({"rules": {"library": "never", "request_model": "allow"}})).await;
@@ -131,9 +170,15 @@ async fn a_failed_question_leaves_no_trace_and_a_restart_keeps_the_rest() {
     let (code, v) = l.own("POST", "/v1/send", json!({"thread": t["id"], "capability": "image.generate", "prompt": "a chair"})).await;
     assert_eq!((code, v["code"].as_str()), (409, Some("model_required")), "{v}");
     assert_eq!(l.own("GET", &format!("/v1/threads/{}/messages", t["id"].as_str().unwrap()), Value::Null).await.1["messages"], json!([]));
-    assert!(l.own("POST", "/v1/send", json!({"thread": t["id"], "capability": "image.cutout", "prompt": ""})).await.1["error"].as_str().unwrap().contains("needs a picture"));
+    assert!(
+        l.own("POST", "/v1/send", json!({"thread": t["id"], "capability": "image.cutout", "prompt": ""})).await.1["error"].as_str().unwrap().contains("needs a picture")
+    );
     // one job was running and one was waiting when the power went out
-    for (id, state) in [("j-run", JobState::Running), ("j-wait", JobState::Queued)] { l.core.store_job(&Job { id: id.into(), capability: "image.generate".into(), model_id: "z-image-turbo".into(), state, created_at: 5, ..Default::default() }).unwrap(); }
+    for (id, state) in [("j-run", JobState::Running), ("j-wait", JobState::Queued)] {
+        l.core
+            .store_job(&Job { id: id.into(), capability: "image.generate".into(), model_id: "z-image-turbo".into(), state, created_at: 5, ..Default::default() })
+            .unwrap();
+    }
     l.core.recover().unwrap();
     let jobs = l.own("GET", "/v1/jobs", Value::Null).await.1["jobs"].clone();
     let state = |id: &str| jobs.as_array().unwrap().iter().find(|j| j["id"] == id).unwrap()["state"].clone();
@@ -145,6 +190,8 @@ async fn a_failed_question_leaves_no_trace_and_a_restart_keeps_the_rest() {
 async fn statistics_hold_no_words() {
     let l = lab().await;
     let r = serde_json::to_string(&Run::default()).unwrap();
-    for secret in ["prompt", "title", "name", "text\""] { assert!(!r.contains(secret), "{secret} in {r}"); }
+    for secret in ["prompt", "title", "name", "text\""] {
+        assert!(!r.contains(secret), "{secret} in {r}");
+    }
     assert_eq!(l.own("GET", "/v1/runs?since=0", Value::Null).await.1["runs"], json!([]));
 }

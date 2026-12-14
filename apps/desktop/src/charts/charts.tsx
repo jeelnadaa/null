@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import type { Run } from '../engine/data';
+import type { Run } from '../engine/types';
 import { contrast, hex, KIND_LABEL, KIND_ORDER, mix, rgb } from '../weave/colour';
 import { useTheme } from '../weave/theme';
 import { Icon } from '../ui/kit';

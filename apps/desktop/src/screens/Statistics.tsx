@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calendar, Card, DayLine, Matrix, Note, OverTime, Ranked, Spread, Stages, Tile, Trend, Worth } from '../charts/charts';
 import { cross, csv, dayStart, dimension, DIMENSIONS, findings, group, measure, MEASURES, nameOf, secs } from '../charts/stats';
-import { RUNS, type Run } from '../engine/data';
-import { memory, useLab } from '../engine/store';
-import type { Kind } from '../engine/types';
+import { useLab } from '../engine/store';
+import type { Kind, Run } from '../engine/types';
 import { Button, Dialog, Icon, IconButton, Seg, Select } from '../ui/kit';
 import { useUi } from '../ui/nav';
 import { KIND_LABEL } from '../weave/colour';
@@ -13,16 +12,21 @@ const PERIODS = [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['all', 
 const save = (name: string, text: string, type: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
 
 export default function Statistics() {
+  const RUNS = useLab((s) => s.runs), go = useUi((u) => u.go);
+  if (!RUNS.length) return <div className="page stats"><header className="page-top"><h1>Statistics</h1><p className="soft">Measured on this PC, and never sent anywhere.</p></header><div className="none-found"><p>Nothing has been made yet. Every job is measured from the first one on.</p><Button onClick={() => go('chat')}>Make something</Button></div></div>;
+  return <Numbers RUNS={RUNS} />;
+}
+function Numbers({ RUNS }: { RUNS: Run[] }) {
   const { arg, go } = useUi(), [tab, name] = [arg.split('/')[0] || 'overview', arg.split('/').slice(1).join('/')], [period, setPeriod] = useState<(typeof PERIODS)[number][0]>('30'), [project, setProject] = useState('all'), [kind, setKind] = useState<Kind | 'all'>('all'), [detail, setDetail] = useState<{ title: string; runs: Run[] } | null>(null);
   const now = Date.now(), span = period === 'all' ? now - RUNS[0]!.at : Number(period) * day, from = period === 'all' ? RUNS[0]!.at : dayStart(now - span + day);
-  const fits = (r: Run) => (project === 'all' || r.project === project) && (kind === 'all' || r.kind === kind), runs = useMemo(() => RUNS.filter((r) => r.at >= from && fits(r)), [period, project, kind]), before = useMemo(() => (period === 'all' ? [] : RUNS.filter((r) => r.at >= from - span && r.at < from && fits(r))), [period, project, kind]);
-  const open = (title: string, rs: Run[]) => rs.length && setDetail({ title, runs: rs }), scope = { runs, before, from, now, open };
-  return <div className="page stats"><header className="page-top"><h1>Statistics</h1><p className="soft">Measured on this PC. Sample data in this prototype: {RUNS.length.toLocaleString()} jobs.</p></header>
+  const fits = (r: Run) => (project === 'all' || r.project === project) && (kind === 'all' || r.kind === kind), runs = useMemo(() => RUNS.filter((r) => r.at >= from && fits(r)), [RUNS, period, project, kind]), before = useMemo(() => (period === 'all' ? [] : RUNS.filter((r) => r.at >= from - span && r.at < from && fits(r))), [RUNS, period, project, kind]);
+  const open = (title: string, rs: Run[]) => rs.length && setDetail({ title, runs: rs }), scope = { all: RUNS, runs, before, from, now, open };
+  return <div className="page stats"><header className="page-top"><h1>Statistics</h1><p className="soft">Measured on this PC, and never sent anywhere. {RUNS.length.toLocaleString()} jobs so far.</p></header>
     <div className="tools"><Seg label="View" value={tab} options={[['overview', 'Overall'], ['one', 'One thing'], ['explore', 'Explorer']] as const} onChange={(v) => go('statistics', v)} /><span className="grow" /><Seg label="Period" value={period} options={PERIODS} onChange={setPeriod} /><Select label="Project" value={project} options={[['all', 'All projects'], ...group(RUNS, dimension('project'), measure('runs')).map((c) => [c.key, c.key] as const)]} onChange={setProject} /><Select label="Type" value={kind} options={[['all', 'All types'], ...Object.entries(KIND_LABEL)] as [string, string][]} onChange={(v) => setKind(v as Kind)} /><IconButton label="Export these jobs as CSV" icon="down" onClick={() => save('null-statistics.csv', csv(runs), 'text/csv')} /></div>
     {!runs.length ? <div className="none-found"><p>No jobs match these filters.</p><Button tone="quiet" onClick={() => { setPeriod('all'); setProject('all'); setKind('all'); }}>Clear the filters</Button></div> : tab === 'one' ? <One {...scope} name={name} /> : tab === 'explore' ? <Explore {...scope} /> : <Overview {...scope} />}
     <Dialog open={Boolean(detail)} onClose={() => setDetail(null)} label="Jobs behind this number" className="wide">{detail && <Behind {...detail} close={() => setDetail(null)} />}</Dialog></div>;
 }
-interface Scope { runs: Run[]; before: Run[]; from: number; now: number; open: (t: string, r: Run[]) => void }
+interface Scope { all: Run[]; runs: Run[]; before: Run[]; from: number; now: number; open: (t: string, r: Run[]) => void }
 const change = (id: string, a: Run[], b: Run[]) => { const x = measure(id).calc(a), y = measure(id).calc(b); return b.length < 10 || x == null || !y ? null : x / y - 1; };
 const show = (id: string, r: Run[]) => { const v = measure(id).calc(r); return v == null ? 'no data' : measure(id).fmt(v); };
 
@@ -42,7 +46,7 @@ function Overview(s: Scope) {
       <Card title="Which models do I use most?" wide={1} table={[['Model', 'Jobs', 'Typical time'], models.map((c) => [c.key, c.runs.length, show('time', c.runs)])]}><Ranked cells={models} d={dimension('model')} m={measure('runs')} open={open} limit={9} /></Card>
       <Card title="Is the slow model worth it?" wide={2} note="Higher means you keep more of its results. Further right means slower. Bigger marks mean more jobs." table={[['Model', 'Typical time', 'Kept', 'Jobs'], models.map((c) => [c.key, show('time', c.runs), show('kept', c.runs), c.runs.length])]}><Worth runs={runs} open={open} /></Card>
       <Card title="When do I work?" wide={2} note="Jobs by weekday and hour"><Matrix runs={runs} r={dimension('weekday')} c={dimension('hour')} m={measure('runs')} open={open} labels={false} /></Card>
-      <Card title="Every day" wide={1} note="The last 18 weeks"><Calendar runs={RUNS} open={open} /></Card>
+      <Card title="Every day" wide={1} note="The last 18 weeks"><Calendar runs={s.all} open={open} /></Card>
       <Card title="What size is safe on this GPU?" wide={2} note="Peak memory out of 8 GB. A notch marks combinations that ran out." table={[['Model', 'Size', 'Peak', 'Ran out'], group(runs.filter((r) => r.kind === 'image'), dimension('model'), measure('vram')).flatMap((c) => group(c.runs, dimension('size'), measure('vram')).map((z) => [c.key, z.key, measure('vram').fmt(z.value!), z.runs.filter((r) => r.cause === 'Out of memory').length]))]}><Matrix runs={runs.filter((r) => r.kind === 'image')} r={dimension('model')} c={dimension('size')} m={measure('vram')} open={open} /></Card>
       <Card title="What becomes what?" wide={1} note="Rows are the start, columns the result"><Matrix runs={runs} r={dimension('from')} c={dimension('type')} m={measure('runs')} open={open} /></Card>
       <Card title="Why do jobs fail?" wide={2}>{runs.some((r) => r.cause) ? <Matrix runs={runs.filter((r) => r.cause)} r={dimension('model')} c={dimension('cause')} m={measure('runs')} open={open} /> : <p className="soft">Nothing failed in this period.</p>}</Card>
@@ -53,10 +57,10 @@ function Overview(s: Scope) {
 
 /** Live hardware meters with the last two minutes of memory use. */
 function Live() {
-  const jobs = useLab((s) => s.jobs), m = memory(jobs), used = (m.used + m.other) / 1024, [hist, setHist] = useState<number[]>(() => Array(60).fill(m.other / 1024));
-  useEffect(() => { const id = setInterval(() => { const x = memory(useLab.getState().jobs); setHist((h) => [...h.slice(1), (x.used + x.other) / 1024]); }, 1000); return () => clearInterval(id); }, []);
-  const busy = Boolean(m.job), rows: [string, number, number, string][] = [['GPU memory', used, 8, `${used.toFixed(1)} of 8 GB`], ['RAM', busy ? 12.9 : 9.8, 15.7, `${busy ? '12.9' : '9.8'} of 15.7 GB`], ['Disk for models', 76, 282, '76 of 282 GB'], ['Temperature', busy ? 78 : 61, 95, `${busy ? 78 : 61} °C`]];
-  return <div className="live-hw"><svg viewBox="0 0 60 30" preserveAspectRatio="none" role="img" aria-label="GPU memory over the last minute">{hist.map((v, i) => <rect key={i} x={i + 0.15} width="0.7" y={30 - (v / 8) * 30} height={(v / 8) * 30} className={i === 59 ? 'nowbar' : ''} />)}</svg><ul>{rows.map(([l, v, max, t]) => <li key={l}><div className="row spread"><span>{l}</span><span className="mono">{t}</span></div><span className="bar" data-size="thin" data-state="still"><meter min={0} max={max} value={v} className="vh" aria-label={l}>{t}</meter><b style={{ width: `${(v / max) * 100}%` }} /></span></li>)}</ul></div>;
+  const gpu = useLab((s) => s.gpu), ram = useLab((s) => s.ram), disk = useLab((s) => s.system?.disk), total = (gpu?.vramMb ?? 0) / 1024, used = (gpu?.usedMb ?? 0) / 1024, [hist, setHist] = useState<number[]>(() => Array(60).fill(0));
+  useEffect(() => { const id = setInterval(() => setHist((h) => [...h.slice(1), (useLab.getState().gpu?.usedMb ?? 0) / 1024]), 1000); return () => clearInterval(id); }, []);
+  const gb = (mb: number) => (mb / 1024).toFixed(1), rows: [string, number, number, string][] = [...(total ? [['GPU memory', used, total, `${used.toFixed(1)} of ${total.toFixed(0)} GB`]] as [string, number, number, string][] : []), ...(ram ? [['RAM', ram.usedMb, ram.totalMb, `${gb(ram.usedMb)} of ${gb(ram.totalMb)} GB`]] as [string, number, number, string][] : []), ...(disk ? [['Disk', disk.total - disk.free, disk.total, `${Math.round(disk.free / 1e9)} GB free`]] as [string, number, number, string][] : []), ...(gpu?.temp ? [['Temperature', gpu.temp, 100, `${gpu.temp} °C`]] as [string, number, number, string][] : []), ...(gpu?.power && gpu.powerLimit ? [['Power', gpu.power, gpu.powerLimit, `${Math.round(gpu.power)} of ${Math.round(gpu.powerLimit)} W`]] as [string, number, number, string][] : [])];
+  return <div className="live-hw"><svg viewBox="0 0 60 30" preserveAspectRatio="none" role="img" aria-label="GPU memory over the last minute">{hist.map((v, i) => <rect key={i} x={i + 0.15} width="0.7" y={30 - (v / (total || 1)) * 30} height={(v / (total || 1)) * 30} className={i === 59 ? 'nowbar' : ''} />)}</svg><ul>{rows.map(([l, v, max, t]) => <li key={l}><div className="row spread"><span>{l}</span><span className="mono">{t}</span></div><span className="bar" data-size="thin" data-state="still"><meter min={0} max={max} value={v} className="vh" aria-label={l}>{t}</meter><b style={{ width: `${Math.min(100, (v / max) * 100)}%` }} /></span></li>)}</ul></div>;
 }
 
 /** Everything about one model, project, task or type. */
@@ -64,7 +68,7 @@ function One(s: Scope & { name: string }) {
   const { runs, open, name } = s, go = useUi((u) => u.go), [dimId, ...rest] = (name || 'model').split('='), d = dimension(['model', 'capability', 'project', 'type', 'source'].includes(dimId!) ? dimId! : 'model'), all = group(runs, d, measure('runs')), key = all.some((c) => c.key === rest.join('=')) ? rest.join('=') : all[0]!.key, mine = runs.filter((r) => d.get(r) === key), k = mine[0]!.kind, others = DIMENSIONS.filter((x) => x.id !== d.id && ['capability', 'model', 'project', 'size', 'quality', 'source'].includes(x.id) && group(mine, x, measure('runs')).length > 1);
   return <div className={`one k-${mine.every((r) => r.kind === k) ? k : 'ink'}`}><div className="one-pick"><Seg label="Kind of thing" value={d.id} options={(['model', 'capability', 'project', 'type', 'source'] as const).map((x) => [x, dimension(x).label] as const)} onChange={(x) => go('statistics', `one/${x}`)} /><ul>{all.map((c) => <li key={c.key}><button type="button" aria-current={c.key === key || undefined} onClick={() => go('statistics', `one/${d.id}=${c.key}`)}><span className="clip">{c.key}</span><span className="mono soft">{c.runs.length}</span></button></li>)}</ul></div>
     <div className="one-main"><h2>{key}</h2><Tiles {...s} runs={mine} before={s.before.filter((r) => d.get(r) === key)} ids={['runs', 'time', 'slow', 'success', 'kept', 'energy']} />
-      <div className="cards"><Card title="Is it getting slower?" note="The line is the typical job. The band is the middle half." wide={2}><Trend runs={RUNS.filter((r) => d.get(r) === key)} open={open} /></Card><Card title="Where does the time go?" wide={1}><Stages runs={mine} /></Card><Card title="How predictable is it?" wide={2} note="Finished jobs by how long they took"><Spread runs={mine} open={open} /></Card>{others.slice(0, 4).map((o) => <Card key={o.id} title={`By ${o.label.toLowerCase()}`} wide={1} note="Typical time"><Ranked cells={group(mine, o, measure('time'))} d={o} m={measure('time')} open={open} /></Card>)}</div></div></div>;
+      <div className="cards"><Card title="Is it getting slower?" note="The line is the typical job. The band is the middle half." wide={2}><Trend runs={s.all.filter((r) => d.get(r) === key)} open={open} /></Card><Card title="Where does the time go?" wide={1}><Stages runs={mine} /></Card><Card title="How predictable is it?" wide={2} note="Finished jobs by how long they took"><Spread runs={mine} open={open} /></Card>{others.slice(0, 4).map((o) => <Card key={o.id} title={`By ${o.label.toLowerCase()}`} wide={1} note="Typical time"><Ranked cells={group(mine, o, measure('time'))} d={o} m={measure('time')} open={open} /></Card>)}</div></div></div>;
 }
 
 /** Any measure, split by any two dimensions. */

@@ -149,3 +149,15 @@ h2.sub { font-size: var(--t-l); font-stretch: 85%; font-weight: 700; margin-bloc
 @keyframes pull-through { from { stroke-dashoffset: 1; } } @keyframes pull-again { from { stroke-dashoffset: 1; } }
 @media (hover: hover) { .brand:hover .lt { animation: pull-again .42s calc(var(--i) * 70ms) var(--out) backwards; } } :root[data-motion=still] .logo .lt { animation: none; }
 .brand { display: flex; align-items: center; gap: 9px; height: 34px; padding-right: 6px; border-radius: var(--r); } .welcome .logo { max-width: 100%; height: auto; }
+
+/* ------------------------------------------------------------------ connected to the core */
+.opening { display: grid; place-content: center; justify-items: center; gap: var(--s4); height: 100dvh; text-align: center; } .opening .loading { height: auto; width: 220px; }
+.lost { position: fixed; top: 52px; left: 50%; translate: -50% 0; z-index: 30; margin: 0; padding: 6px 14px; background: var(--bad); color: var(--bg); border-radius: var(--r); font-size: var(--t-s); }
+.project-pick { gap: 0; } .project-pick .icon { opacity: 0; } .project-pick:hover .icon, .project-pick .icon:focus-visible { opacity: 1; }
+.dlg form, form.dlg { display: grid; gap: var(--s4); }
+.threads li { position: relative; } .threads li > button:first-child { padding-right: 34px; } .threads li > .icon { position: absolute; right: 2px; top: 6px; width: 28px; height: 28px; display: grid; padding: 0; opacity: 0; } .threads li:hover > .icon, .threads li > .icon:focus-visible, .threads li > .icon:has(+ .menu:popover-open) { opacity: 1; } .threads li .menu button { display: flex; }
+.engines { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); border-block: 1px solid var(--line); padding: var(--s4) 0; margin: 0; } .engines li { display: grid; gap: 4px; align-content: start; } .engines p { margin: 0; font-size: var(--t-s); } .engines .btn { justify-self: start; }
+.pc-check { display: grid; gap: var(--s4); } .pc-check h3 { font-size: var(--t-l); } .pc-check ul { display: grid; } .pc-check li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); } .pc-check li > .i { margin-top: 3px; color: var(--bad); } .pc-check li[data-ok] > .i { color: var(--good); } .pc-check summary { cursor: pointer; width: fit-content; text-decoration: underline; text-underline-offset: 3px; } .pc-check ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; list-style: decimal; } .pc-check p { margin: 4px 0 0; }
+.prose { white-space: pre-wrap; }
+.library .blank { display: grid; place-items: center; height: 100%; background: var(--sunk); } .library .blank .i { width: 34px; height: 34px; }
+.ear { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: center; height: 100dvh; padding: 10px 18px; border-left: 6px solid var(--dye); background: var(--bg); user-select: none; overflow: hidden; } .ear p { margin: 2px 0 0; font-size: var(--t-s); line-height: 1.35; } .ear strong { font-size: var(--t-s); }

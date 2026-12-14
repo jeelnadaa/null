@@ -105,13 +105,17 @@ impl Lane {
             Engine::Comfy => {
                 if self.comfy.as_mut().is_none_or(|c| !c.alive()) {
                     self.comfy = None;
+                    r.starting(true);
                     self.comfy = Some(comfy::Comfy::start(core, r).await?);
+                    r.starting(false);
                 }
                 self.comfy.as_mut().unwrap().run(core, task, r).await
             }
             Engine::Voice => {
                 if self.voice.as_mut().is_none_or(|w| !w.alive()) {
+                    r.starting(true);
                     self.voice = Some(worker::Worker::start(core).await?);
+                    r.starting(false);
                 }
                 self.voice.as_mut().unwrap().run(core, task, r).await
             }

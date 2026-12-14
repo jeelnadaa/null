@@ -1,0 +1,195 @@
+name: Release
+
+# A push to main with a feat, fix or perf commit since the last v* tag makes a new release:
+#   plan    → decide the version, write it into the files, tag, open a draft release
+#   build   → installers for Windows, macOS and Linux, signed updates, latest.json for the updater
+#   publish → checksums, then the draft becomes the latest release. The app sees it only now.
+# Other commits never make a release. It can also be started by hand.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "design/**", "docs/**"]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Force a version step (empty: decide from the commits)"
+        required: false
+        type: choice
+        options: ["", patch, minor, major]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      release: ${{ steps.decide.outputs.release }}
+      version: ${{ steps.decide.outputs.version }}
+      release_id: ${{ steps.draft.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide whether this push is a release
+        id: decide
+        env:
+          BUMP: ${{ github.event.inputs.bump }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          no() { echo "$1"; echo "::notice::$1"; echo "release=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          pubkey=$(node -p "require('./apps/desktop/src-tauri/tauri.conf.json').plugins.updater.pubkey")
+          if [ "$HAS_KEY" != true ] || [ -z "$pubkey" ]; then no "No release: updates are not signed yet. Run scripts/setup-signing.mjs once, then commit."; fi
+          current=$(node -p "require('./apps/desktop/package.json').version")
+          last=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          range=${last:+$last..HEAD}
+          git log --format='%s%n%b%n--END--' $range > log.txt
+          git log --format='%s' $range > subjects.txt
+          bump=$BUMP
+          if [ -z "$bump" ]; then
+            if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE' log.txt; then bump=major
+            elif grep -qE '^feat(\([^)]*\))?:' subjects.txt; then bump=minor
+            elif grep -qE '^(fix|perf)(\([^)]*\))?:' subjects.txt; then bump=patch
+            else no "No feat, fix or perf commits since ${last:-the beginning}."; fi
+          fi
+          if [ -z "$last" ]; then
+            next=$current
+          else
+            IFS=. read -r MA MI PA <<< "${last#v}"
+            if [ "$bump" = major ] && [ "$MA" = 0 ]; then bump=minor; fi # before 1.0, see semver §4
+            case $bump in
+              major) next="$((MA+1)).0.0" ;;
+              minor) next="$MA.$((MI+1)).0" ;;
+              patch) next="$MA.$MI.$((PA+1))" ;;
+            esac
+          fi
+          echo "Releasing v$next ($bump) after ${last:-nothing}"
+          echo "release=true" >> "$GITHUB_OUTPUT"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+      - name: Write the version, commit and tag
+        if: steps.decide.outputs.release == 'true'
+        env:
+          V: ${{ steps.decide.outputs.version }}
+        run: |
+          set -euo pipefail
+          (cd apps/desktop && npm version "$V" --no-git-tag-version --allow-same-version > /dev/null)
+          sed -i -E "0,/^version = \".*\"/s//version = \"$V\"/" Cargo.toml
+          sed -i -E "/^name = \"null-(core|app)\"/{n;s/^version = \".*\"/version = \"$V\"/}" Cargo.lock
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git commit -am "chore(release): v$V [skip ci]"
+            git push origin HEAD:main
+          fi
+          git tag "v$V"
+          git push origin "v$V"
+      - name: Release notes
+        if: steps.decide.outputs.release == 'true'
+        env:
+          V: ${{ steps.decide.outputs.version }}
+        run: |
+          last=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || true)
+          {
+            echo "## What is new"
+            git log --format='- %s' ${last:+$last..HEAD} | grep -E '^- (feat|fix|perf)' | sed -E 's/^- (feat|fix|perf)(\(([^)]*)\))?!?: /- /'
+            echo
+            echo "## Install"
+            echo "- **Windows:** \`null_${V}_x64-setup.exe\`, or arm64. Windows may warn about a new app: choose *More info*, then *Run anyway*."
+            echo "- **macOS:** the \`.dmg\` for Apple silicon (aarch64) or Intel (x64). It is not notarised: right-click null, then *Open*."
+            echo "- **Linux:** \`.AppImage\` (updates itself), \`.deb\` or \`.rpm\`."
+            echo
+            echo "null updates itself from this page. New here? Read [Connect your graphics card](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/GPU.md)."
+          } > notes.md
+      - name: Open a draft release
+        if: steps.decide.outputs.release == 'true'
+        id: draft
+        uses: actions/github-script@v7
+        env:
+          V: ${{ steps.decide.outputs.version }}
+        with:
+          script: |
+            const v = process.env.V;
+            const r = await github.rest.repos.createRelease({ ...context.repo, tag_name: `v${v}`, name: `null ${v}`, body: require('fs').readFileSync('notes.md', 'utf8'), draft: true });
+            core.setOutput('id', r.data.id);
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { name: windows-arm64, os: windows-11-arm, target: aarch64-pc-windows-msvc }
+          - { name: macos-arm64, os: macos-latest, target: aarch64-apple-darwin }
+          - { name: macos-x64, os: macos-latest, target: x86_64-apple-darwin }
+          - { name: linux-x64, os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+    name: Build ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.plan.outputs.version }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release-${{ matrix.target }}
+          cache-on-failure: true
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev libxdo-dev patchelf rpm xdg-utils
+      - run: npm ci
+        working-directory: apps/desktop
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          releaseId: ${{ needs.plan.outputs.release_id }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: --target ${{ matrix.target }}
+
+  publish:
+    needs: [plan, build]
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checksums, then publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: v${{ needs.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir dl && cd dl
+          gh release download "$TAG" --repo "$REPO"
+          # every system must be in the updater's list before anyone is offered the update
+          for p in windows-x86_64 windows-aarch64 darwin-aarch64 darwin-x86_64 linux-x86_64 linux-aarch64; do
+            jq -e --arg p "$p" '.platforms[$p].signature | length > 0' latest.json > /dev/null || { echo "::error::$p is missing from latest.json"; exit 1; }
+          done
+          sha256sum -- * | grep -v latest.json > SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
+          gh release edit "$TAG" --repo "$REPO" --draft=false --latest

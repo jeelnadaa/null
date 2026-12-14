@@ -277,8 +277,10 @@ impl Installer {
                 args.extend(["--index-url", i]);
             }
             self.run_uv(core, &uv, home, &args).await?;
-            step("Installing the engine's libraries", self.lock()[&e].frac);
-            let mut args = vec!["pip", "install", "--python", ".venv"];
+            let so_far = self.lock()[&e].frac; // read it first: `step` takes the same lock
+            step("Installing the engine's libraries", so_far);
+            // compiling now makes the first start quick
+            let mut args = vec!["pip", "install", "--compile-bytecode", "--python", ".venv"];
             args.extend(r.requirements.iter().map(String::as_str));
             if core.backend() == "cuda" {
                 args.extend(r.cuda.iter().map(String::as_str));

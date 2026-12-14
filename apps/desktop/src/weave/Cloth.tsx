@@ -7,7 +7,8 @@ import { useTheme } from './theme';
 const images = new Map<string, HTMLImageElement>();
 export function loadImage(src: string): Promise<HTMLImageElement> {
   const hit = images.get(src); if (hit?.complete && hit.naturalWidth) return Promise.resolve(hit);
-  const im = hit ?? new Image(); if (!hit) { im.src = src; images.set(src, im); }
+  // the loom and the 3D view read pixels, which needs permission from the core
+  const im = hit ?? new Image(); if (!hit) { im.crossOrigin = 'anonymous'; im.src = src; if (images.size > 60) images.delete(images.keys().next().value!); images.set(src, im); }
   return im.decode().then(() => im);
 }
 /** Threads across after k of n steps. Every real step makes the cloth finer until it is a picture. */

@@ -8,7 +8,7 @@ export { DYES } from './dyes';
 export type Motion = 'full' | 'calm' | 'still';
 export type Layout = 'conversation' | 'stage' | 'wall';
 export interface Look { theme: 'system' | 'light' | 'dark'; contrast: boolean; dyes: string; custom: { light: string[]; dark: string[] } | null; draft: Draft; density: 'roomy' | 'standard' | 'compact'; text: number; motion: Motion; threeD: boolean; ambient: boolean; layout: Layout; sidebar: boolean; stage: boolean; sidebarW: number; stageW: number; flip: boolean; selvedge: string; sound: boolean }
-interface Prefs extends Look { demoSpeed: number; onboarded: boolean; keys: Record<string, string>; profiles: { name: string; look: Look }[]; set: (p: Partial<Prefs>) => void; reset: () => void; saveProfile: (name: string) => void; useProfile: (name: string) => void; dropProfile: (name: string) => void }
+interface Prefs extends Look { onboarded: boolean; keys: Record<string, string>; profiles: { name: string; look: Look }[]; set: (p: Partial<Prefs>) => void; reset: () => void; saveProfile: (name: string) => void; useProfile: (name: string) => void; dropProfile: (name: string) => void }
 
 export const KEYS: Record<string, [label: string, key: string]> = {
   command: ['Open the command palette', 'Ctrl+K'], new: ['New conversation', 'Ctrl+N'], dictate: ['Dictate into the prompt', 'Ctrl+D'], stage: ['Show or hide the stage', 'Ctrl+.'], sidebar: ['Show or hide conversations', 'Ctrl+B'],
@@ -18,7 +18,7 @@ const LOOK: Look = { theme: 'system', contrast: false, dyes: 'natural', custom: 
 const lookOf = (p: Look): Look => Object.fromEntries(Object.keys(LOOK).map((k) => [k, p[k as keyof Look]])) as unknown as Look;
 
 export const usePrefs = create<Prefs>()(persist((set, get) => ({
-  ...LOOK, demoSpeed: 1, onboarded: false, keys: Object.fromEntries(Object.entries(KEYS).map(([k, v]) => [k, v[1]])), profiles: [],
+  ...LOOK, onboarded: false, keys: Object.fromEntries(Object.entries(KEYS).map(([k, v]) => [k, v[1]])), profiles: [],
   set: (p) => set(p), reset: () => set({ ...LOOK }),
   saveProfile: (name) => set({ profiles: [...get().profiles.filter((p) => p.name !== name), { name, look: lookOf(get()) }] }),
   useProfile: (name) => { const p = get().profiles.find((x) => x.name === name); if (p) set({ ...p.look }); },

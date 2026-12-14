@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { speechWords } from '../engine/data';
-import { audioContext, synth } from '../engine/sound';
+import { audioContext } from '../engine/sound';
+import { useLab } from '../engine/store';
 import type { Asset } from '../engine/types';
 import { KIND_ORDER } from '../weave/colour';
 import { useTheme } from '../weave/theme';
@@ -11,7 +11,7 @@ import { IconButton } from './kit';
 interface Player { id: string | null; t: number; dur: number; play: (a: Asset, from?: number) => Promise<void>; stop: () => void }
 let node: AudioBufferSourceNode | null = null, started = 0, raf = 0;
 const decoded = new Map<string, Promise<AudioBuffer>>();
-const bufferOf = (a: Asset) => (a.synth ? synth(a.synth) : decoded.get(a.src!) ?? (decoded.set(a.src!, fetch(a.src!).then((r) => r.arrayBuffer()).then((b) => audioContext().decodeAudioData(b))), decoded.get(a.src!)!));
+const bufferOf = (a: Asset) => decoded.get(a.file) ?? (decoded.set(a.file, fetch(a.src).then((r) => r.arrayBuffer()).then((b) => audioContext().decodeAudioData(b))), decoded.get(a.file)!);
 export const usePlayer = create<Player>((set, get) => ({
   id: null, t: 0, dur: 1,
   play: async (a, from = 0) => {
@@ -35,10 +35,11 @@ export function Wave({ asset, height = 96, reveal = 1, compact }: { asset: Pick<
 }
 export function PlayButton({ asset }: { asset: Asset }) { const p = usePlayer(), on = p.id === asset.id; return <IconButton label={on ? 'Stop' : `Play ${asset.name}`} icon={on ? 'stop' : 'play'} onClick={() => (on ? p.stop() : void p.play(asset))} />; }
 
-/** Spoken words light up as they are said. Click one to hear from there. */
+/** What is said. Once a recording has been written down, words light up as they are said, and a click plays from there. */
 export function Words({ asset }: { asset: Asset }) {
-  const p = usePlayer(), on = p.id === asset.id;
-  return <p className="words">{speechWords.map(([w, s, e], i) => <button type="button" key={i} className={on && p.t >= s ? (p.t <= e + 0.05 ? 'at' : 'past') : ''} onClick={() => void p.play(asset, s)}>{w}</button>)}</p>;
+  const p = usePlayer(), on = p.id === asset.id, heard = useLab((s) => s.jobs.find((j) => j.capability === 'audio.transcribe' && j.source === asset.id && j.output?.segments)), words = heard?.output?.segments?.flatMap((s) => s.words ?? []) ?? [];
+  if (!words.length) return asset.text ? <p className="words">{asset.text}</p> : null;
+  return <p className="words">{words.map(([s, e, w], i) => <button type="button" key={i} className={on && p.t >= s ? (p.t <= e + 0.05 ? 'at' : 'past') : ''} onClick={() => void p.play(asset, s)}>{w}</button>)}</p>;
 }
 
 /** Never plays by itself. Hovering a library tile previews it silently. */

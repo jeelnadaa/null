@@ -87,6 +87,23 @@ pub fn shape(prompt: &str, pixels: u64) -> (u64, u64) {
     (side(w), side(w / ratio))
 }
 
+/// A length in seconds, if the words name one: "30 seconds", "2 min".
+pub fn length(prompt: &str) -> Option<u64> {
+    let p = prompt.to_lowercase().replace(['-', ','], " ");
+    let words: Vec<&str> = p.split_whitespace().collect();
+    let count = |w: &str| w.parse::<u64>().ok().filter(|n| *n > 0);
+    words.windows(2).find_map(|w| {
+        let n = count(w[0])?;
+        if w[1].starts_with("sec") || w[1] == "s" {
+            Some(n)
+        } else if w[1].starts_with("min") {
+            Some(n * 60)
+        } else {
+            None
+        }
+    })
+}
+
 /// Settings for one job: the quality level first, then whatever was asked for explicitly.
 pub fn settle(cap: &Capability, way: &Way, quality: &str, prompt: &str, seed: u64, asked: &Params) -> Params {
     let mut p = way.settings(quality);
@@ -94,6 +111,18 @@ pub fn settle(cap: &Capability, way: &Way, quality: &str, prompt: &str, seed: u6
         let (w, h) = shape(prompt, px);
         p.insert("width".into(), json!(w));
         p.insert("height".into(), json!(h));
+    }
+    if (cap.id == "audio.music" || cap.id == "audio.effects")
+        && let Some(s) = length(prompt)
+    {
+        p.insert("seconds".into(), json!(s.clamp(1, if cap.id == "audio.music" { 180 } else { 30 })));
+    }
+    let mut prompt = prompt;
+    if cap.id == "audio.music"
+        && let Some(at) = prompt.to_lowercase().find("lyrics:").filter(|at| prompt.is_char_boundary(*at))
+    {
+        p.insert("lyrics".into(), json!(prompt[at + 7..].trim()));
+        prompt = prompt[..at].trim();
     }
     if cap.kind != "language" {
         p.insert("prompt".into(), json!(prompt));
@@ -160,6 +189,13 @@ mod tests {
         assert_eq!(shape("a chair", 1 << 20), (1024, 1024));
         let (w, h) = shape("harbour, 16:9", 1 << 20);
         assert!(w > h && w % 16 == 0 && h % 16 == 0 && (w * h) as f64 / f64::from(1 << 20) < 1.05);
+    }
+    #[test]
+    fn music_takes_its_length_and_lyrics_from_the_words() {
+        assert_eq!((length("a 30-second loop"), length("rain, 2 minutes"), length("5 birds sing")), (Some(30), Some(120), None));
+        let c = capability("audio.music").unwrap();
+        let p = settle(c, &c.ways[0], "quality", "slow waltz, 20 seconds\nLyrics: Round we go", 1, &Params::new());
+        assert_eq!((p["seconds"].as_u64(), p["lyrics"].as_str(), p["prompt"].as_str()), (Some(20), Some("Round we go"), Some("slow waltz, 20 seconds")));
     }
     #[test]
     fn asked_settings_win_but_stay_sane() {

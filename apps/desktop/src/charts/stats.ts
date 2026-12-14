@@ -1,4 +1,4 @@
-import type { Run } from '../engine/data';
+import type { Run } from '../engine/types';
 import { KIND_LABEL, KIND_ORDER } from '../weave/colour';
 
 /** Below this many runs a typical value is not trustworthy, and the interface says so. */

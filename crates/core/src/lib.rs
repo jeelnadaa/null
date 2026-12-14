@@ -92,14 +92,13 @@ impl Core {
             let _ = std::fs::remove_file(left.path()); // half-finished files from last time
         }
         let gpus = gpu::nvidia().await;
-        let backend = if !gpus.is_empty() {
-            "cuda"
-        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-            "mps"
-        } else if cfg!(target_os = "linux") && std::path::Path::new("/dev/kfd").exists() {
-            "rocm"
-        } else {
-            "cpu"
+        // NULL_BACKEND=cpu leaves the graphics card alone, for tests and for cards that misbehave
+        let backend = match std::env::var("NULL_BACKEND").as_deref() {
+            Ok("cpu") => "cpu",
+            _ if !gpus.is_empty() => "cuda",
+            _ if cfg!(all(target_os = "macos", target_arch = "aarch64")) => "mps",
+            _ if cfg!(target_os = "linux") && std::path::Path::new("/dev/kfd").exists() => "rocm",
+            _ => "cpu",
         };
         let first = gpus.first().cloned().unwrap_or_default();
         let http = reqwest::Client::builder().user_agent(concat!("null/", env!("CARGO_PKG_VERSION"))).connect_timeout(Duration::from_secs(20)).build()?;
@@ -227,6 +226,8 @@ impl Core {
                     if let Some(g) = gpu::read(&l) {
                         self.gpu.send_replace(g.clone());
                         self.emit("gpu", json!(g));
+                        let m = system::memory();
+                        self.emit("ram", json!({"usedMb": m.total_mb.saturating_sub(m.free_mb), "totalMb": m.total_mb}));
                     }
                     if self.watchers.load(Ordering::Relaxed) == 0 {
                         break;

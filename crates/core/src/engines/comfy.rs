@@ -123,8 +123,9 @@ impl Comfy {
         let status = res.status();
         let body: Value = res.json().await?;
         if !status.is_success() {
-            tracing::error!("workflow {} refused: {body}", w.id);
-            return Err(Trouble::Input(refusal(&body)));
+            let why = refusal(&body); // the whole answer would put the prompt into the log
+            tracing::error!("workflow {} refused: {why}", w.id);
+            return Err(Trouble::Input(why));
         }
         let id = body["prompt_id"].as_str().unwrap_or_default().to_string();
         self.follow(core, w, &id, &mut socket, r).await?;

@@ -1,0 +1,266 @@
+{
+ "id": "image.edit@flux-2-klein-4b",
+ "engine": "comfy",
+ "model": "flux-2-klein-4b",
+ "params": {
+  "prompt": "",
+  "seed": 1,
+  "image": "",
+  "megapixels": 1.0,
+  "steps": 4
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "clip",
+    "text",
+    "vae",
+    "image",
+    "size",
+    "known",
+    "unet"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Changing the image",
+   "unit": "steps",
+   "nodes": [
+    "sample"
+   ]
+  },
+  {
+   "id": "decode",
+   "label": "Finishing",
+   "nodes": [
+    "decode"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "image"
+ },
+ "graph": {
+  "clip": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen_3_4b_fp4_flux2.safetensors",
+    "type": "flux2",
+    "device": "default"
+   }
+  },
+  "text": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": "$prompt"
+   }
+  },
+  "zero": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "text",
+     0
+    ]
+   }
+  },
+  "vae": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   }
+  },
+  "image": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$image"
+   }
+  },
+  "size": {
+   "class_type": "ImageScaleToTotalPixels",
+   "inputs": {
+    "image": [
+     "image",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "megapixels": "$megapixels",
+    "resolution_steps": 16
+   }
+  },
+  "dims": {
+   "class_type": "GetImageSize",
+   "inputs": {
+    "image": [
+     "size",
+     0
+    ]
+   }
+  },
+  "known": {
+   "class_type": "VAEEncode",
+   "inputs": {
+    "pixels": [
+     "size",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   }
+  },
+  "pos": {
+   "class_type": "ReferenceLatent",
+   "inputs": {
+    "conditioning": [
+     "text",
+     0
+    ],
+    "latent": [
+     "known",
+     0
+    ]
+   }
+  },
+  "neg": {
+   "class_type": "ReferenceLatent",
+   "inputs": {
+    "conditioning": [
+     "zero",
+     0
+    ],
+    "latent": [
+     "known",
+     0
+    ]
+   }
+  },
+  "unet": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "flux-2-klein-4b-Q8_0.gguf"
+   }
+  },
+  "guide": {
+   "class_type": "CFGGuider",
+   "inputs": {
+    "model": [
+     "unet",
+     0
+    ],
+    "positive": [
+     "pos",
+     0
+    ],
+    "negative": [
+     "neg",
+     0
+    ],
+    "cfg": 1
+   }
+  },
+  "noise": {
+   "class_type": "RandomNoise",
+   "inputs": {
+    "noise_seed": "$seed"
+   }
+  },
+  "sampler": {
+   "class_type": "KSamplerSelect",
+   "inputs": {
+    "sampler_name": "euler"
+   }
+  },
+  "sigmas": {
+   "class_type": "Flux2Scheduler",
+   "inputs": {
+    "steps": "$steps",
+    "width": [
+     "dims",
+     0
+    ],
+    "height": [
+     "dims",
+     1
+    ]
+   }
+  },
+  "latent": {
+   "class_type": "EmptyFlux2LatentImage",
+   "inputs": {
+    "width": [
+     "dims",
+     0
+    ],
+    "height": [
+     "dims",
+     1
+    ],
+    "batch_size": 1
+   }
+  },
+  "sample": {
+   "class_type": "SamplerCustomAdvanced",
+   "inputs": {
+    "noise": [
+     "noise",
+     0
+    ],
+    "guider": [
+     "guide",
+     0
+    ],
+    "sampler": [
+     "sampler",
+     0
+    ],
+    "sigmas": [
+     "sigmas",
+     0
+    ],
+    "latent_image": [
+     "latent",
+     0
+    ]
+   }
+  },
+  "decode": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "sample",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   }
+  },
+  "save": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "images": [
+     "decode",
+     0
+    ],
+    "filename_prefix": "$job"
+   }
+  }
+ }
+}

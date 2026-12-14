@@ -20,16 +20,4 @@ export const cue = {
   alert: () => { const c = ac(), t = c.currentTime; play(c, 196, t, 0.16); play(c, 185, t + 0.16, 0.14); },
 };
 
-const rendered = new Map<string, Promise<AudioBuffer>>();
-/** The two sample clips are synthesised here, so the prototype ships no third-party audio. */
-export function synth(kind: 'song' | 'rain'): Promise<AudioBuffer> {
-  let p = rendered.get(kind);
-  if (!p) { p = (async () => {
-    const secs = kind === 'song' ? 16 : 8, c = new OfflineAudioContext(1, 44100 * secs, 44100);
-    if (kind === 'song') { const bars = [[146.83, 220, 293.66, 369.99], [123.47, 185, 246.94, 293.66], [98, 146.83, 246.94, 293.66], [110, 164.81, 277.18, 329.63]]; bars.forEach((b, i) => [0, 1, 2, 3, 2, 1, 3, 2].forEach((n, j) => play(c, b[n]!, i * 4 + j * 0.5, j === 0 ? 0.42 : 0.26, 3))); }
-    else { const b = c.createBuffer(1, 44100 * secs, 44100), d = b.getChannelData(0); let lp = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; lp = lp * 0.82 + w * 0.18; d[i] = lp * 0.5 + (Math.random() > 0.9993 ? w * 0.9 : 0); } const s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(); }
-    return c.startRendering();
-  })(); rendered.set(kind, p); }
-  return p;
-}
 export const audioContext = ac;

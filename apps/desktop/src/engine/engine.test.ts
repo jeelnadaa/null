@@ -4,7 +4,7 @@ import { cross, dimension, DIMENSIONS, group, measure, MEASURES, quantile } from
 import { checkDyes } from '../weave/colour';
 import { cloneDraft, drawdown, longestFloat, PRESETS, REPEAT } from '../weave/draft';
 import { CAPABILITIES, modelById, route } from './catalog';
-import type { Run } from './data';
+import type { Run } from './types';
 import { DYES } from './dyes';
 
 const run = (o: Partial<Run>): Run => ({ at: new Date(2026, 11, 14, 10).getTime(), kind: 'image', capability: 'Make an image', model: 'A', project: 'P', source: 'App', quality: 'Quality', size: '1024', status: 'Finished', total: 10, wait: 1, load: 2, work: 6, save: 1, vram: 6, ram: 9, wh: 1, kept: true, from: 'text', ...o });
@@ -24,7 +24,7 @@ describe('weaving', () => {
 describe('choosing what to make', () => {
   it.each([['Slow waves at sunrise, long lens, video', 'video.generate'], ['A calm plucked-string song that loops', 'audio.music'], ['Help me describe a harbour at night', 'language.chat'], ['A lighthouse on a bare rock, grey morning', 'image.generate'], ['Rain on a tin roof', 'audio.effects']])('%s', (text, cap) => expect(route(text, 'auto').capability).toBe(cap));
   it('respects an explicit type and an attached picture', () => { expect(route('waves video', 'image').capability).toBe('image.generate'); expect(route('make it blue', 'auto', 'image').capability).toBe('image.edit'); expect(route('turn this into a 3d model', 'auto', 'image').capability).toBe('3d.create'); expect(route('remove the background', 'auto').capability).not.toBe('image.cutout'); });
-  it('only uses models that are in the registry', () => { for (const c of CAPABILITIES) expect(modelById(c.model), c.id).toBeTruthy(); for (const m of registry.models) for (const f of m.files) expect(f in registry.files, f).toBe(true); });
+  it('only uses models that are in the registry', () => { for (const c of CAPABILITIES) for (const w of c.ways) expect(modelById(w.model), c.id).toBeTruthy(); for (const m of registry.models) for (const f of m.files) expect(f in registry.files, f).toBe(true); });
 });
 
 describe('statistics', () => {

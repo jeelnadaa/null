@@ -10,3 +10,4 @@ __pycache__/
 *.key
 *.key.pub
 .env*
+apps/desktop/src-tauri/gen/

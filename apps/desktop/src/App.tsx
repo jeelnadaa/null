@@ -1,15 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CAPABILITIES } from './engine/catalog';
-import { PROJECTS } from './engine/data';
 import { KEYS, usePrefs } from './engine/prefs';
 import { cue } from './engine/sound';
-import { memory, useLab } from './engine/store';
+import { memory, start, useLab } from './engine/store';
 import { Chat } from './screens/Chat';
 import { DictationBar } from './screens/DictationBar';
 import { Viewer } from './screens/Viewer';
-import { Dialog, Icon, IconButton, KIND_ICON, left, Safe, Select, Tips, type IconName } from './ui/kit';
+import { Button, Dialog, Icon, IconButton, KIND_ICON, left, Safe, Select, Tips, type IconName } from './ui/kit';
 import { Mark, Wordmark } from './ui/Logo';
 import { parse, SCREENS, useUi } from './ui/nav';
+import { watchUpdates } from './ui/update';
 import { KIND_ORDER } from './weave/colour';
 import { useApplyLook, useTheme } from './weave/theme';
 
@@ -18,7 +18,7 @@ const Statistics = lazy(() => import('./screens/Statistics')), Dictation = lazy(
 
 export default function App() {
   useApplyLook();
-  const ui = useUi(), prefs = usePrefs();
+  const ui = useUi(), prefs = usePrefs(), state = useLab((s) => s.link);
   useEffect(() => { const f = () => useUi.setState(parse()); addEventListener('popstate', f); addEventListener('hashchange', f); return () => { removeEventListener('popstate', f); removeEventListener('hashchange', f); }; }, []);
   useEffect(() => { document.title = `${SCREENS.find((s) => s[0] === ui.screen)![1]} · null`; }, [ui.screen]);
 
@@ -26,36 +26,50 @@ export default function App() {
     ({ command: () => u.set({ palette: !u.palette }), new: () => { useLab.getState().newThread(); u.go('chat'); }, dictate: () => u.set({ dictating: !u.dictating }), stage: () => p.set({ stage: !p.stage }), sidebar: () => p.set({ sidebar: !p.sidebar }), shortcuts: () => u.set({ keys: !u.keys }), chat: () => u.go('chat'), library: () => u.go('library'), statistics: () => u.go('statistics'), settings: () => u.go('settings') } as Record<string, () => void>)[id]?.(); }, []);
   useEffect(() => { const f = (e: KeyboardEvent) => { if (!e.ctrlKey && !e.metaKey) return; const k = `Ctrl+${e.key.length === 1 ? e.key.toUpperCase() : e.key}`, hit = Object.entries(usePrefs.getState().keys).find(([, v]) => v === k); if (hit) { e.preventDefault(); run(hit[0]); return; } const n = Number(e.key); if (n >= 1 && n <= 9) { e.preventDefault(); useUi.getState().go(SCREENS[n - 1]![0]); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, [run]);
 
+  useEffect(() => { void start(); watchUpdates(); }, []);
+  if (state !== 'ready' && state !== 'lost') return <Opening />;
   if (!prefs.onboarded) return <Suspense fallback={<Loading />}><Welcome /><Tips /></Suspense>;
   return <div className="app">
     <a className="skip" href="#screen" onClick={(e) => { e.preventDefault(); document.getElementById('screen')?.focus(); }}>Skip to the content</a>
-    <TitleBar /><Rail />
+    <TitleBar /><Rail />{state === 'lost' && <p className="lost" role="alert">The engine room is not answering. Trying again.</p>}
     <main id="screen" tabIndex={-1} className={`screen s-${ui.screen}`}><Safe key={ui.screen} name={ui.screen}><Suspense fallback={<Loading />}>{{ chat: <Chat />, library: <Library />, pipelines: <Pipelines />, models: <Models />, activity: <Activity />, statistics: <Statistics />, dictation: <Dictation />, agents: <Agents />, settings: <Settings /> }[ui.screen]}</Suspense></Safe></main>
     <Palette run={run} /><Keys /><Viewer /><DictationBar /><Toasts /><Tips />
   </div>;
 }
 const Loading = () => <div className="loading"><span className="bar" data-kind="estimated" data-size="thin"><progress aria-label="Opening" /></span></div>;
 
+function Opening() {
+  const { link, problem } = useLab();
+  return <main className="opening"><Mark size={72} /><Wordmark height={64} />{link === 'failed' ? <><p>null could not start its engine room.</p><p className="soft">{problem}</p><Button onClick={() => void start()}>Try again</Button></> : <Loading />}</main>;
+}
+
 // ------------------------------------------------------------------ title bar
+/** Choose a project, or make one. A project keeps its own conversations, library and licence rule. */
+function ProjectPick() {
+  const lab = useLab(), [open, setOpen] = useState<'new' | 'edit' | null>(null), p = open === 'edit' ? lab.projects.find((x) => x.id === lab.project) : undefined;
+  return <div className="row project-pick"><Select label="Project" value={lab.project} options={[...lab.projects.map((p) => [p.id, p.name] as const), ['+', 'New project…'] as const]} onChange={(v) => (v === '+' ? setOpen('new') : lab.setProject(v))} /><IconButton label="Project settings" icon="edit" onClick={() => setOpen('edit')} />
+    <Dialog open={open !== null} onClose={() => setOpen(null)} label="Project">{open && <form className="dlg" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget), made = await lab.saveProject({ id: p?.id ?? '', name: String(f.get('name')), commercial: f.get('commercial') === 'on' }); if (made) { if (!p) lab.setProject(made.id); setOpen(null); } }}><h2>{p ? 'Project settings' : 'New project'}</h2><label className="stack"><span>Name</span><input className="input" name="name" defaultValue={p?.name} required maxLength={60} autoFocus /></label><label className="row"><input type="checkbox" className="check" name="commercial" defaultChecked={p?.commercial} /><span>This work is commercial<span className="soft" style={{ display: 'block' }}>Models for personal use only are then never used here.</span></span></label><footer>{p && lab.projects.length > 1 && <Button tone="danger" onClick={() => { lab.dropProject(p.id); setOpen(null); }}>Delete</Button>}<span className="grow" /><Button tone="quiet" onClick={() => setOpen(null)}>Cancel</Button><Button type="submit">{p ? 'Save' : 'Create'}</Button></footer></form>}</Dialog></div>;
+}
 function TitleBar() {
   const lab = useLab(), job = lab.jobs.find((j) => j.state === 'running'), waiting = lab.jobs.filter((j) => j.state === 'queued').length, go = useUi((u) => u.go), set = useUi((u) => u.set), keys = usePrefs((p) => p.keys);
   return <header className="titlebar">
     <button type="button" className="brand" aria-label="null, go to Chat" onClick={() => go('chat')}><Mark size={28} kind={job?.kind} /><Wordmark height={21} kind={job?.kind} /></button>
-    <Select label="Project" value={lab.project} options={PROJECTS.map((p) => [p.id, p.name] as const)} onChange={lab.setProject} />
+    <ProjectPick />
     <button type="button" className="find" onClick={() => set({ palette: true })}><Icon name="search" /><span>Search or run anything</span><kbd>{keys.command}</kbd></button>
     <button type="button" className={`now k-${job?.kind ?? 'ink'}`} onClick={() => go('activity')} aria-label={job ? `${job.title}, ${Math.round(job.overall * 100)} percent. Open activity.` : 'Nothing is running. Open activity.'}>
       {job ? <><span className="now-fill" style={{ scale: `${job.overall} 1` }} /><Icon name={KIND_ICON[job.kind]} /><span className="clip">{job.title}</span><span className="mono">{left(job.etaMs)}{waiting ? `, ${waiting} waiting` : ''}</span></> : <><Icon name="activity" /><span>Nothing running</span></>}</button>
     <Memory />
   </header>;
 }
-/** 8 GB drawn as 64 threads, 128 MB each. */
+/** Graphics memory drawn as 64 threads. */
 function Memory() {
-  const jobs = useLab((s) => s.jobs), m = memory(jobs), ref = useRef<HTMLCanvasElement>(null), t = useTheme(), N = 64, other = Math.round((m.other / 8192) * N), mine = Math.round((m.used / 8192) * N), total = (m.used + m.other) / 1024;
+  const jobs = useLab((s) => s.jobs), gpu = useLab((s) => s.gpu), m = memory({ jobs, gpu }), size = Math.round(m.total / 1024), ref = useRef<HTMLCanvasElement>(null), t = useTheme(), N = 64, other = Math.round((m.other / m.total) * N), mine = Math.round((m.used / m.total) * N), total = (m.used + m.other) / 1024;
   const shown = useRef(new Float32Array(N)), raf = useRef(0);
   useEffect(() => { const c = ref.current!, d = devicePixelRatio || 1, w = 160, h = 22; if (c.width !== w * d) { c.width = w * d; c.height = h * d; } const g = c.getContext('2d')!, dye = t.dyes[m.kind ? KIND_ORDER.indexOf(m.kind) : 0]!;
     const draw = () => { let move = false; g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); for (let i = 0; i < N; i++) { const to = i < other ? 0.5 : i < other + mine ? 1 : 0.22; const v = shown.current[i]!, nv = t.motion === 'still' ? to : v + (to - v) * 0.2; shown.current[i] = nv; if (Math.abs(nv - to) > 0.01) move = true; const len = h * Math.max(0.3, nv); g.globalAlpha = i < other + mine ? 1 : 0.4; g.fillStyle = i < other ? t.ink : i < other + mine ? dye : t.ink; g.fillRect(i * 2.5, (h - len) / 2, 1.4, len); } if (move) raf.current = requestAnimationFrame(draw); };
     cancelAnimationFrame(raf.current); draw(); return () => cancelAnimationFrame(raf.current); }, [other, mine, t.key, m.kind, t.motion]);
-  return <div className="memory" data-tip={`${total.toFixed(1)} of 8 GB in use. ${(m.other / 1024).toFixed(1)} GB of that is other apps.`} tabIndex={0} role="meter" aria-label="GPU memory" aria-valuemin={0} aria-valuemax={8} aria-valuenow={Number(total.toFixed(1))} aria-valuetext={`${total.toFixed(1)} of 8 gigabytes in use`}><canvas ref={ref} aria-hidden="true" /><span className="mono">{total.toFixed(1)} GB</span></div>;
+  if (!gpu?.vramMb) return null;
+  return <div className="memory" data-tip={`${total.toFixed(1)} of ${size} GB in use${gpu?.temp ? `, ${gpu.temp} °C` : ''}${gpu?.hot ? '. The card is hot and slows itself down.' : '.'}`} tabIndex={0} role="meter" aria-label="GPU memory" aria-valuemin={0} aria-valuemax={size} aria-valuenow={Number(total.toFixed(1))} aria-valuetext={`${total.toFixed(1)} of ${size} gigabytes in use`}><canvas ref={ref} aria-hidden="true" /><span className="mono">{total.toFixed(1)} GB</span></div>;
 }
 
 // ------------------------------------------------------------------ rail: each destination hangs on a thread you can pluck

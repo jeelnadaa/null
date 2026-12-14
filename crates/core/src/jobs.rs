@@ -260,9 +260,10 @@ impl Core {
         let past: Vec<Run> = self.db.query(sql, params![cap.id, way.model, quality]).unwrap_or_default();
         for p in &mut phases {
             // a model that was already in memory says nothing about loading
-            let times: Vec<i64> = past.iter().flat_map(|r| &r.phases).filter(|(id, ms)| *id == p.id && (p.id != "load" || *ms > 1500)).map(|x| x.1).collect();
+            let mut times: Vec<i64> = past.iter().flat_map(|r| &r.phases).filter(|(id, ms)| *id == p.id && (p.id != "load" || *ms > 1500)).map(|x| x.1).collect();
             if !times.is_empty() {
-                p.ms = (times.iter().sum::<i64>() / times.len() as i64).max(50);
+                times.sort_unstable();
+                p.ms = times[times.len() / 2].max(50); // the middle one, so one slow day does not count
             }
             // speaking takes as long as the text is
             if cap.id == "audio.speak" && p.id == "generate" {
@@ -496,6 +497,7 @@ impl Core {
             project: job.project.clone(),
             agent: job.agent.clone(),
             from: job.source.clone(),
+            thumb: source.as_ref().filter(|_| job.kind == "3d").and_then(|s| s.thumb.clone()),
             how: Some(how.to_string()).filter(|s| !s.is_empty()),
             // a result is only as free as the least free thing it was made from
             licence: strictest(model.map(|m| m.licence.as_str()).unwrap_or("open"), source.as_ref().map(|s| s.licence.as_str()).unwrap_or("open")).into(),
@@ -526,7 +528,7 @@ impl Core {
         self.jobs.lock().running = None;
         self.jobs.pictures.lock().unwrap_or_else(|e| e.into_inner()).remove(&job.id);
         let ended = self.change(&job.id, |j| {
-            (j.state, j.ended_at, j.eta_ms, j.vram_mb) = (state, Some(now), 0, 0);
+            (j.state, j.ended_at, j.eta_ms, j.vram_mb, j.note) = (state, Some(now), 0, 0, None);
             if state == JobState::Done {
                 j.overall = 1.0;
             }
@@ -788,6 +790,19 @@ impl Reporter {
             self.tell(&mut l);
         }
     }
+    /// Starting a program is not loading a model, so it is named and measured apart.
+    pub fn starting(&self, on: bool) {
+        let mut l = self.lock();
+        if !on {
+            let ms = l.since.elapsed().as_millis() as i64;
+            l.times.push(("start".into(), ms));
+            l.since = Instant::now();
+        }
+        if let Some(j) = self.core.jobs.lock().list.iter_mut().find(|j| j.id == self.id) {
+            j.note = on.then(|| "Starting the engine".into());
+        }
+        self.tell(&mut l);
+    }
     /// Text as it is written.
     pub fn write(&self, part: &str) {
         self.core.emit("text", json!({"job": self.id, "text": part}));
@@ -821,7 +836,7 @@ impl Reporter {
             (j.phase, j.step, j.phase_frac, j.overall, j.eta_ms, j.vram_mb, j.preview) =
                 (phase, step, frac, j.overall.max(overall), (left + after) as i64, vram, picture);
             j.phases[phase].steps = (steps > 0.0).then_some(steps);
-            json!({"id": j.id, "phase": phase, "step": step, "steps": steps, "phaseFrac": frac, "overall": j.overall, "etaMs": j.eta_ms, "vramMb": vram, "preview": picture})
+            json!({"id": j.id, "phase": phase, "step": step, "steps": steps, "phaseFrac": frac, "overall": j.overall, "etaMs": j.eta_ms, "vramMb": vram, "preview": picture, "note": j.note})
         };
         self.core.emit("progress", told);
     }

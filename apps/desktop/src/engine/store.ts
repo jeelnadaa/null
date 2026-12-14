@@ -1,148 +1,204 @@
 import { create } from 'zustand';
-import { capability, modelById, route } from './catalog';
-import { ASSETS, MESSAGES, PROJECTS, READY, THREADS, rainPeaks, songPeaks, speechPeaks } from './data';
-import { cue } from './sound';
+import { useUi } from '../ui/nav';
+import { capability, labelOf, modelById, MODELS, FILE_SIZES } from './catalog';
+import { address, call, hear, link, Refused } from './link';
 import { usePrefs } from './prefs';
-import type { Asset, BarKind, Job, Kind, Message, Quality, Thread } from './types';
+import { cue } from './sound';
+import type { Agent, AgentLog, Approval, Asset, DictationSettings, Engine, Gpu, Job, Kind, Message, Pipeline, PipelineRun, Project, Quality, Rule, Run, Said, System, Thread } from './types';
 
 export interface Toast { id: string; title: string; body?: string; kind?: Kind; action?: { label: string; run: () => void }; tone?: 'bad' }
-export interface Approval { id: string; agent: string; tool: string; summary: string; detail: string; at: number }
-export interface AgentLog { at: number; agent: string; text: string; state: 'ok' | 'wait' | 'no' }
+export interface Download { done: number; checked: number; state: 'queued' | 'downloading' | 'paused' | 'checking' | 'failed'; error?: string }
+interface Files { files: Record<string, { s: string; d: number; c: number; e?: string }>; queue: string[]; bps: number; left: number; options: { parallel: number; limitMBps: number }; signedIn: boolean; root: string }
+export interface Dictated { state: 'starting' | 'listening' | 'cleaning' | 'done' | 'failed' | 'cancelled'; text: string; sure: string; raw?: string; error?: string; device?: string; forApp?: boolean; typed?: boolean }
 
 interface Lab {
-  project: string; thread: string; threads: Thread[]; messages: Message[]; assets: Asset[]; jobs: Job[]; toasts: Toast[];
-  approvals: Approval[]; agentLog: AgentLog[]; attached: string | null; downloads: Record<string, { done: number; state: 'downloading' | 'paused' | 'checking' }>; ready: Set<string>;
-  setProject: (id: string) => void; openThread: (id: string) => void; newThread: () => void; attach: (id: string | null) => void;
-  send: (text: string, o: { forced: Kind | 'auto'; quality: Quality; capability?: string; source?: string }) => string;
-  enqueue: (o: { capability: string; prompt: string; quality: Quality; source?: string; agent?: string; project?: string; messageId?: string; title?: string; fail?: boolean }) => Job;
-  cancel: (id: string) => void; retry: (id: string) => void; moveUp: (id: string) => void;
-  favourite: (id: string) => void; remove: (id: string) => void;
-  toast: (t: Omit<Toast, 'id'>) => void; dismiss: (id: string) => void; answer: (id: string, yes: boolean) => void;
-  download: (id: string) => void; pauseDownload: (id: string) => void; deleteModel: (id: string) => void;
+  /** loading, ready, lost, or why the core could not be reached */
+  link: 'loading' | 'ready' | 'lost' | 'failed'; problem: string;
+  project: string; projects: Project[]; thread: string; threads: Thread[]; messages: Message[]; assets: Asset[]; jobs: Job[]; runs: Run[]; toasts: Toast[];
+  downloads: Record<string, Download>; ready: Set<string>; speed: number; toGo: number; limit: { parallel: number; limitMBps: number }; root: string; engines: Engine[];
+  approvals: Approval[]; agents: Agent[]; agentLog: AgentLog[]; pipelines: Pipeline[]; pipelineRuns: PipelineRun[];
+  dictation: DictationSettings; dictationNeeds: string[]; said: Said[]; heard: Dictated | null; loud: number;
+  system: System | null; gpu: Gpu | null; ram: { usedMb: number; totalMb: number } | null; attached: string | null;
+
+  setProject: (id: string) => void; saveProject: (p: Partial<Project>) => Promise<Project | undefined>; dropProject: (id: string) => void;
+  openThread: (id: string) => void; newThread: () => void; renameThread: (id: string, title: string) => void; dropThread: (id: string) => void; attach: (id: string | null) => void;
+  send: (text: string, o: { quality: Quality; capability: string; source?: string; fetch?: boolean; params?: Record<string, unknown> }) => Promise<boolean>;
+  cancel: (id: string) => void; retry: (id: string, quality?: Quality) => void; moveUp: (id: string) => void;
+  favourite: (id: string) => void; rename: (id: string, name: string) => void; remove: (id: string) => void; bring: (files: FileList | File[]) => Promise<Asset[]>;
+  toast: (t: Omit<Toast, 'id'>) => void; dismiss: (id: string) => void;
+  answer: (id: string, yes: boolean) => void; changeAgent: (id: string, c: Partial<Pick<Agent, 'project' | 'folders' | 'origins' | 'jobs' | 'minutes' | 'gb' | 'off'>> & { rules?: Record<string, Rule> }) => void; dropAgent: (id: string) => void;
+  download: (id: string) => void; pauseDownload: (id: string) => void; deleteModel: (id: string) => Promise<void>; setLimit: (o: { parallel: number; limitMBps: number }) => void; installEngine: (id: string) => void;
+  savePipeline: (p: Pipeline) => void; dropPipeline: (id: string) => void; runPipeline: (id: string, prompt: string) => void; steerPipeline: (run: string, how: 'continue' | 'again' | 'stop') => void;
+  setDictation: (s: Partial<DictationSettings>) => void; dictate: (how: 'start' | 'finish' | 'cancel') => void; forgetSaid: (id?: string) => void;
+  checkSystem: () => Promise<void>;
 }
 
-let n = 0; const uid = (p: string) => `${p}-${(++n).toString(36)}${Date.now().toString(36).slice(-4)}`;
-const seedOf = () => Math.floor(Math.random() * 90000) + 10000;
-const failing = new Set<string>();
-/** Text being written by a language job, kept outside React state so typing stays cheap. */
-export const REPLIES: Record<string, string> = {
-  default: 'Start with what the eye should land on, then the light, then the place. For example: “A rounded reading chair by a tall window, early sun across the floor, shelves behind it slightly out of focus.” Name one material and one time of day. Leave out words like beautiful or detailed, because they change very little. If the first result is close, reply to it with one change at a time.',
-};
+let n = 0;
+const uid = (p: string) => `${p}-${(++n).toString(36)}`;
+/** Runs a request and says what went wrong, if something did. */
+const tried = async <T>(p: Promise<T>): Promise<T | undefined> => { try { return await p; } catch (e) { useLab.getState().toast({ title: e instanceof Refused ? e.message : 'The core did not answer', body: e instanceof Refused ? undefined : 'Try again. If it stays like this, restart null.', tone: 'bad' }); return undefined; } };
+const id = encodeURIComponent;
 
-const now = Date.now(), min = 60_000;
+const EMPTY: DictationSettings = { level: 'clean', language: '', words: [], snippets: [], styles: {}, history: true };
+
 export const useLab = create<Lab>((set, get) => ({
-  project: 'reading-corner', thread: 't-room', threads: THREADS, messages: MESSAGES, assets: ASSETS, jobs: [], toasts: [], attached: null, downloads: {}, ready: READY,
-  approvals: [{ id: 'ap-1', agent: 'Claude Code', tool: 'export_asset', summary: 'Save 3 pictures to the game project', detail: 'D:\\Projects\\harbour\\assets\\key-art\nlighthouse.png, lighthouse-dusk.png, open-water.png', at: now - 2 * min }],
-  agentLog: [
-    { at: now - 2 * min, agent: 'Claude Code', text: 'Wants to save 3 pictures to a folder', state: 'wait' }, { at: now - 9 * min, agent: 'Claude Code', text: 'Searched the library for “harbour”', state: 'ok' },
-    { at: now - 11 * min, agent: 'Claude Code', text: 'Asked to download Qwen-Image 2.1. You said no.', state: 'no' }, { at: now - 26 * min, agent: 'Claude Code', text: 'Read the list of capabilities', state: 'ok' }, { at: now - 27 * min, agent: 'Claude Code', text: 'Connected', state: 'ok' }],
+  link: 'loading', problem: '', project: '', projects: [], thread: '', threads: [], messages: [], assets: [], jobs: [], runs: [], toasts: [], downloads: {}, ready: new Set(), speed: 0, toGo: 0, limit: { parallel: 2, limitMBps: 0 }, root: '', engines: [],
+  approvals: [], agents: [], agentLog: [], pipelines: [], pipelineRuns: [], dictation: EMPTY, dictationNeeds: [], said: [], heard: null, loud: 0, system: null, gpu: null, ram: null, attached: null,
 
-  setProject: (project) => { const t = get().threads.find((x) => x.project === project); set({ project, thread: t?.id ?? '', attached: null }); if (!t) get().newThread(); },
+  setProject: (project) => { set({ project, thread: get().threads.find((x) => x.project === project)?.id ?? '', attached: null }); void tried(call('PUT', 'settings/project', project)); },
+  saveProject: (p) => tried(call<Project>('POST', 'projects', { id: '', name: '', commercial: false, ...p })),
+  dropProject: (x) => void tried(call('DELETE', `projects/${id(x)}`)),
   openThread: (thread) => set({ thread, attached: null }),
-  newThread: () => { const t: Thread = { id: uid('t'), title: 'New conversation', project: get().project, at: Date.now() }; set((s) => ({ threads: [t, ...s.threads], thread: t.id, attached: null })); },
+  // an empty conversation is only saved once something is said in it
+  newThread: () => set({ thread: '', attached: null }),
+  renameThread: (x, title) => void tried(call('PUT', `threads/${id(x)}`, { title })),
+  dropThread: (x) => void tried(call('DELETE', `threads/${id(x)}`)),
   attach: (attached) => set({ attached }),
 
-  send: (text, o) => {
-    const s = get(), source = o.source ?? s.attached ?? undefined, att = s.assets.find((a) => a.id === source);
-    const cap = o.capability ?? route(text, o.forced, att?.kind).capability, at = Date.now();
-    const q: Message = { id: uid('m'), thread: s.thread, who: 'you', text: text || capability(cap).label, at, attach: source }, a: Message = { id: uid('m'), thread: s.thread, who: 'lab', text: '', at: at + 1 };
-    const job = get().enqueue({ capability: cap, prompt: text, quality: o.quality, source, messageId: a.id });
-    a.jobId = job.id;
-    set((x) => ({ messages: [...x.messages, q, a], attached: null, threads: x.threads.map((t) => (t.id === x.thread ? { ...t, at, title: t.title === 'New conversation' && text ? text.slice(0, 42) : t.title } : t)) }));
-    return job.id;
+  send: async (text, o) => {
+    const s = get(), source = o.source ?? s.attached ?? undefined;
+    let thread = s.thread;
+    if (!thread) { const t = await tried(call<Thread>('POST', 'threads', { project: s.project })); if (!t) return false; thread = t.id; upThread(t); set({ thread }); }
+    const job = await tried(call<Job>('POST', 'send', { thread, capability: o.capability, prompt: text, quality: o.quality, source, fetch: o.fetch ?? false, params: o.params ?? {} }));
+    if (!job) return false;
+    upJob(job); set({ attached: null }); return true;
   },
+  cancel: (x) => void tried(call('DELETE', `jobs/${id(x)}`)),
+  retry: (x, quality) => void tried(call<Job>('POST', `jobs/${id(x)}/retry`, { quality, fetch: true })),
+  moveUp: (x) => void tried(call('POST', `jobs/${id(x)}/first`)),
 
-  enqueue: (o) => {
-    const c = capability(o.capability), m = modelById(c.model)!, phases = c.phases(o.quality);
-    const job: Job = { id: uid('j'), capability: c.id, kind: c.kind, title: o.title ?? (o.prompt || c.label), prompt: o.prompt, model: `${m.name} ${m.variant}`, modelId: m.id, project: o.project ?? get().project, agent: o.agent, quality: o.quality, seed: seedOf(),
-      state: 'queued', phases, phase: 0, step: 0, phaseFrac: 0, overall: 0, createdAt: Date.now(), etaMs: phases.reduce((t, p) => t + p.ms, 0), vramMb: 0, source: o.source, messageId: o.messageId };
-    if (o.fail) failing.add(job.id);
-    set((s) => ({ jobs: [...s.jobs, job] })); tick(); return job;
-  },
-  cancel: (id) => { patch(id, { state: 'cancelled', endedAt: Date.now(), vramMb: 0 }); },
-  retry: (id) => { failing.delete(id); patch(id, { state: 'queued', phase: 0, step: 0, phaseFrac: 0, overall: 0, error: undefined, fix: undefined, startedAt: undefined, endedAt: undefined }); tick(); },
-  moveUp: (id) => set((s) => { const j = [...s.jobs], i = j.findIndex((x) => x.id === id), f = j.findIndex((x) => x.state === 'queued'); if (i > f && f >= 0) { const [x] = j.splice(i, 1); j.splice(f, 0, x!); } return { jobs: j }; }),
-  favourite: (id) => set((s) => ({ assets: s.assets.map((a) => (a.id === id ? { ...a, favourite: !a.favourite } : a)) })),
-  remove: (id) => { const s = get(), a = s.assets.find((x) => x.id === id), at = s.assets.findIndex((x) => x.id === id), msgs = s.messages; if (!a) return;
-    set({ assets: s.assets.filter((x) => x.id !== id), messages: msgs.filter((m) => m.assetId !== id) });
-    get().toast({ title: `${a.name} moved to the bin`, body: 'It stays there for 30 days.', action: { label: 'Undo', run: () => set((x) => ({ assets: [...x.assets.slice(0, at), a, ...x.assets.slice(at)], messages: msgs })) } }); },
-  toast: (t) => { const id = uid('n'); set((s) => ({ toasts: [...s.toasts.slice(-2), { ...t, id }] })); setTimeout(() => get().dismiss(id), t.action || t.tone ? 9000 : 5000); },
-  dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
-  answer: (id, yes) => set((s) => { const a = s.approvals.find((x) => x.id === id); return { approvals: s.approvals.filter((x) => x.id !== id), agentLog: a ? [{ at: Date.now(), agent: a.agent, text: yes ? `Saved 3 pictures. You allowed it.` : 'Asked to save 3 pictures. You said no.', state: yes ? 'ok' as const : 'no' as const }, ...s.agentLog.filter((l) => l.state !== 'wait')] : s.agentLog }; }),
-  download: (id) => { set((s) => ({ downloads: { ...s.downloads, [id]: { done: s.downloads[id]?.done ?? 0, state: 'downloading' } } })); tick(); },
-  pauseDownload: (id) => set((s) => ({ downloads: { ...s.downloads, [id]: { ...s.downloads[id]!, state: 'paused' } } })),
-  deleteModel: (id) => set((s) => { const r = new Set(s.ready); r.delete(id); const d = { ...s.downloads }; delete d[id]; return { ready: r, downloads: d }; }),
+  favourite: (x) => { const a = get().assets.find((y) => y.id === x); if (a) void tried(call('PUT', `assets/${id(x)}`, { favourite: !a.favourite })); },
+  rename: (x, name) => void tried(call('PUT', `assets/${id(x)}`, { name })),
+  remove: (x) => { const a = get().assets.find((y) => y.id === x); if (a) void tried(call('DELETE', `assets/${id(x)}`)).then((ok) => ok && get().toast({ title: `${a.name} moved to the bin`, body: 'It stays there for 30 days.', action: { label: 'Undo', run: () => void tried(call('POST', `assets/${id(x)}/restore`)) } })); },
+  bring: async (files) => { const f = new FormData(); f.append('project', get().project); for (const x of files) f.append('file', x, x.name); const r = await tried(call<{ assets: Asset[] }>('POST', 'assets', f)); r?.assets.forEach(upAsset); return r?.assets ?? []; },
+
+  toast: (t) => { const x = uid('n'); set((s) => ({ toasts: [...s.toasts.slice(-2), { ...t, id: x }] })); setTimeout(() => get().dismiss(x), t.action || t.tone ? 9000 : 5000); },
+  dismiss: (x) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== x) })),
+
+  answer: (x, yes) => { set((s) => ({ approvals: s.approvals.filter((a) => a.id !== x) })); void tried(call('POST', `approvals/${id(x)}`, { yes })); },
+  changeAgent: (x, c) => void tried(call('PUT', `agents/${id(x)}`, c)),
+  dropAgent: (x) => void tried(call('DELETE', `agents/${id(x)}`)),
+
+  download: (x) => void tried(call('POST', `models/${id(x)}/download`)),
+  pauseDownload: (x) => void tried(call('POST', `models/${id(x)}/pause`)),
+  deleteModel: async (x) => { if (await tried(call('POST', `models/${id(x)}/delete`))) get().toast({ title: `${modelById(x)?.name} deleted`, kind: modelById(x)?.type }); },
+  setLimit: (limit) => { set({ limit }); void tried(call('PUT', 'downloads', limit)); },
+  installEngine: (x) => void tried(call('POST', `engines/${id(x)}/install`)),
+
+  savePipeline: (p) => { set((s) => ({ pipelines: s.pipelines.some((x) => x.id === p.id) ? s.pipelines.map((x) => (x.id === p.id ? p : x)) : [...s.pipelines, p] })); soon(`pipe-${p.id}`, () => void tried(call('POST', 'pipelines', p))); },
+  dropPipeline: (x) => void tried(call('DELETE', `pipelines/${id(x)}`)),
+  runPipeline: (x, prompt) => void tried(call('POST', `pipelines/${id(x)}/run`, { prompt, project: get().project })),
+  steerPipeline: (x, how) => void tried(call('POST', `pipeline-runs/${id(x)}/${how}`)),
+
+  setDictation: (c) => { const dictation = { ...get().dictation, ...c }; set({ dictation }); soon('dictation', () => void tried(call('PUT', 'dictation', dictation))); },
+  dictate: (how) => { if (how === 'start') set({ heard: { state: 'starting', text: '', sure: '' } }); void tried(call('POST', `dictation/${how}`)).then((ok) => { if (!ok && how === 'start') useUi.getState().set({ dictating: false }); }); },
+  forgetSaid: (x) => { set((s) => ({ said: x ? s.said.filter((y) => y.id !== x) : [] })); void tried(call('DELETE', `dictation/history${x ? `?id=${id(x)}` : ''}`)); },
+  checkSystem: async () => { const system = await tried(call<System>('GET', 'system')); if (system) set({ system }); },
 }));
 
-const patch = (id: string, p: Partial<Job>) => useLab.setState((s) => ({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, ...p } : j)) }));
-export const activeJob = (s: { jobs: Job[] }) => s.jobs.find((j) => j.state === 'running');
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Waits for a pause in typing before saving. */
+const soon = (k: string, f: () => void) => { clearTimeout(timers.get(k)); timers.set(k, setTimeout(f, 400)); };
 
-// ------------------------------------------------------------------ simulated engine
-// Stands in for lab-core. It advances one GPU job at a time and reports the same events the real one will.
-let timer: ReturnType<typeof setInterval> | undefined, last = 0;
-let warm = ''; // model already in memory: loading is skipped, as in SPEC §7.4
-function tick() { if (timer) return; last = performance.now(); timer = setInterval(step, 80); }
+// ------------------------------------------------------------------ what the core says
+const { setState, getState } = useLab;
+const put = <T extends { id: string }>(list: T[], x: T, front = false): T[] => (list.some((y) => y.id === x.id) ? list.map((y) => (y.id === x.id ? x : y)) : front ? [x, ...list] : [...list, x]);
+const dress = (a: Asset): Asset => ({ ...a, src: address(`assets/${a.id}/file`), poster: a.thumb ? address(`assets/${a.id}/thumb`) : undefined });
+const upAsset = (a: Asset) => setState((s) => ({ assets: a.deletedAt ? s.assets.filter((x) => x.id !== a.id) : put(s.assets, dress(a), true).sort((x, y) => y.createdAt - x.createdAt) }));
+const upJob = (j: Job) => setState((s) => ({ jobs: put(s.jobs, j) }));
+const upThread = (t: Thread) => setState((s) => ({ threads: put(s.threads, t, true).sort((a, b) => b.at - a.at) }));
 
-function step() {
-  const t = performance.now(), dt = Math.min(400, t - last) * usePrefs.getState().demoSpeed; last = t;
-  const s = useLab.getState();
-  let busy = false;
+type RawRun = Omit<Run, 'quality' | 'status'> & { quality: string; status: string };
+const CAUSE: Record<string, Run['status']> = { done: 'Finished', failed: 'Failed', cancelled: 'Cancelled' };
+const named = (r: RawRun, projects: Project[]): Run => ({ ...r, capability: labelOf(r.capability), model: modelById(r.model)?.name ?? r.model, project: projects.find((p) => p.id === r.project)?.name ?? 'Deleted project', quality: (r.quality[0]!.toUpperCase() + r.quality.slice(1)) as Run['quality'], status: CAUSE[r.status] ?? 'Failed' });
 
-  const dl = Object.entries(s.downloads).filter(([, d]) => d.state !== 'paused');
-  if (dl.length) { busy = true; const next = { ...s.downloads }, ready = new Set(s.ready); for (const [id, d] of dl) { const size = modelById(id)!.size, rate = Math.max(size / 9000, 4e5) / dl.length; if (d.state === 'downloading') { const done = Math.min(size, d.done + rate * dt); next[id] = { done: done >= size ? 0 : done, state: done >= size ? 'checking' : 'downloading' }; } else { const done = d.done + (size / 1600) * dt; if (done >= size) { delete next[id]; ready.add(id); s.toast({ title: `${modelById(id)!.name} is ready`, kind: modelById(id)!.type }); } else next[id] = { done, state: 'checking' }; } } useLab.setState({ downloads: next, ready }); }
-
-  let job = activeJob(s);
-  if (!job) { const q = s.jobs.find((j) => j.state === 'queued'); if (q) { const skip = warm === q.modelId; job = { ...q, state: 'running', startedAt: Date.now(), phase: skip ? 1 : 0 }; patch(q.id, job); if (usePrefs.getState().sound) cue.pluck(q.kind); } }
-  if (job) {
-    busy = true;
-    const p = job.phases[job.phase]!, frac = Math.min(1, job.phaseFrac + dt / p.ms), total = job.phases.reduce((a, x) => a + x.ms, 0);
-    const before = job.phases.slice(0, job.phase).reduce((a, x) => a + x.ms, 0), overall = Math.max(job.overall, (before + frac * p.ms) / total), cap = capability(job.capability);
-    const vram = p.id === 'load' ? Math.round(cap.vram * frac) : p.id === 'save' ? cap.vram : Math.round(cap.vram * (0.97 + 0.03 * Math.sin(t / 900)));
-    const next: Partial<Job> = { phaseFrac: frac, step: p.steps ? Math.floor(frac * p.steps + 1e-6) : 0, overall: Math.min(overall, 0.999), etaMs: Math.max(0, total * (1 - overall)), vramMb: vram };
-    if (failing.has(job.id) && p.id === 'generate' && frac > 0.35) {
-      patch(job.id, { ...next, state: 'failed', endedAt: Date.now(), vramMb: 0, error: 'Ran out of GPU memory at 1280 × 1280.', fix: 'Try 1024 × 1024, or close Steam and your browser to free about 400 MB.' }); warm = '';
-      if (usePrefs.getState().sound) cue.alert(); s.toast({ title: 'A job ran out of memory', body: 'Nothing was lost. You can retry it smaller.', tone: 'bad' });
-    } else if (frac >= 1) {
-      if (job.phase + 1 < job.phases.length) patch(job.id, { ...next, phase: job.phase + 1, phaseFrac: 0, step: 0 });
-      else { warm = job.modelId; finish({ ...job, ...next }); }
-    } else patch(job.id, next);
+function files(f: Files) {
+  const ready = new Set<string>(), downloads: Record<string, Download> = {};
+  for (const m of MODELS) {
+    const all = m.files.map((x) => ({ size: FILE_SIZES[x]?.size ?? 0, ...(f.files[x] ?? { s: 'none', d: 0, c: 0 }) }));
+    if (all.every((x) => x.s === 'ready')) { ready.add(m.id); continue; }
+    const wanted = f.queue.includes(m.id), failed = all.find((x) => x.s === 'failed'), started = all.some((x) => x.s !== 'ready' && x.d > 0);
+    // a shared file that happens to be here does not make this model a paused download
+    if (!wanted && !failed && !started) continue;
+    const open = all.filter((x) => x.s !== 'ready');
+    downloads[m.id] = { done: all.reduce((t, x) => t + (x.s === 'ready' ? x.size : x.d), 0), checked: open.reduce((t, x) => t + x.c, 0), state: failed ? 'failed' : !wanted ? 'paused' : open.every((x) => x.s === 'checking') ? 'checking' : open.some((x) => x.s === 'downloading' || x.s === 'checking') ? 'downloading' : 'queued', error: failed?.e ?? open.find((x) => x.e)?.e };
   }
-  if (!busy) { clearInterval(timer); timer = undefined; }
+  return { ready, downloads, speed: f.bps, toGo: f.left, limit: f.options, root: f.root };
 }
 
-const pickImage = (job: Job): [string, string] => {
-  const t = job.prompt.toLowerCase(), src = useLab.getState().assets.find((a) => a.id === job.source)?.src ?? '';
-  const table: [RegExp, string, string][] = [[/night|dark|evening/, /light/.test(src) ? 'lighthouse-2' : 'room-night', 'Night version'], [/room|library|interior|book/, 'room', 'Reading room'], [/chair|sofa|seat/, 'armchair', 'Armchair'], [/vase|vessel|ceramic|still life|lemon/, 'vessels', 'Three vessels'], [/stair|arch|building|plaster/, 'stairs', 'Pink stairs'], [/lighthouse|tower|harbour|harbor/, 'lighthouse', 'Lighthouse'], [/sea|ocean|water|wave/, 'sea', 'Open water'], [/dune|desert|sand/, 'dunes', 'Dunes']];
-  if (job.capability === 'image.edit' && src) { const base = src.match(/samples\/([a-z]+)/)?.[1] ?? 'room'; const alt: Record<string, string> = { armchair: /yellow|mustard|side|turn/.test(t) ? 'armchair-3' : 'armchair-2', room: 'room-night', vessels: 'vessels-2', stairs: /violet|purple|paint|colou?r/.test(t) ? 'stairs-3' : 'stairs-2', lighthouse: 'lighthouse-2', dunes: 'dunes-2', sea: 'sea' }; return [alt[base] ?? 'room', 'Edited picture']; }
-  const hit = table.find(([r]) => r.test(t)); if (hit) return [hit[1], hit[2]];
-  const all = ['room', 'vessels', 'stairs', 'lighthouse', 'dunes', 'armchair']; return [all[job.seed % all.length]!, job.prompt.slice(0, 32) || 'Untitled'];
+type State = Omit<Pick<Lab, 'projects' | 'threads' | 'messages' | 'assets' | 'jobs' | 'engines' | 'agents' | 'approvals' | 'agentLog' | 'pipelines' | 'pipelineRuns' | 'dictation' | 'dictationNeeds' | 'said' | 'system'>, never> & { project: string | null; downloads: Files };
+async function load() {
+  const [s, r] = await Promise.all([call<State>('GET', 'state'), call<{ runs: RawRun[] }>('GET', 'runs')]);
+  const was = getState(), project = s.projects.some((p) => p.id === (was.project || s.project)) ? was.project || s.project! : s.projects[0]!.id;
+  setState({ ...s, ...files(s.downloads), assets: s.assets.map(dress), project, thread: was.thread || s.threads.find((t) => t.project === project)?.id || '', runs: r.runs.map((x) => named(x, s.projects)), gpu: s.system?.gpus[0] ?? null, ram: s.system ? { usedMb: s.system.memory.totalMb - s.system.memory.freeMb, totalMb: s.system.memory.totalMb } : null, link: 'ready' });
+}
+
+// words arrive faster than the screen changes, so they are added once per frame
+const words = new Map<string, string>(); let frame = 0;
+const write = () => { frame = 0; const all = new Map(words); words.clear(); setState((s) => ({ jobs: s.jobs.map((j) => (all.has(j.id) ? { ...j, text: (j.text ?? '') + all.get(j.id)! } : j)) })); };
+
+const ON: Record<string, (d: never) => void> = {
+  reload: () => void load().catch(() => {}),
+  job: (j: Job) => { const was = getState().jobs.find((x) => x.id === j.id); upJob(j); if (was?.state !== j.state) changed(j, was); },
+  progress: (p: { id: string; phase: number; step: number; steps: number; phaseFrac: number; overall: number; etaMs: number; vramMb: number; preview: number; note?: string }) => setState((s) => ({ jobs: s.jobs.map((j) => (j.id === p.id ? { ...j, ...p, phases: j.phases.map((x, i) => (i === p.phase ? { ...x, steps: p.steps || undefined } : x)) } as Job : j)) })),
+  order: (ids: string[]) => setState((s) => { const q = ids.map((x) => s.jobs.find((j) => j.id === x)).filter(Boolean) as Job[]; return { jobs: [...s.jobs.filter((j) => !ids.includes(j.id)), ...q] }; }),
+  text: (t: { job: string; text: string }) => { words.set(t.job, (words.get(t.job) ?? '') + t.text); frame ||= requestAnimationFrame(write); },
+  asset: upAsset,
+  gone: (g: { id: string }) => setState((s) => ({ assets: s.assets.filter((a) => a.id !== g.id) })),
+  message: (m: Message) => setState((s) => ({ messages: put(s.messages, m) })),
+  unsaid: (m: { id: string }) => setState((s) => ({ messages: s.messages.filter((x) => x.id !== m.id) })),
+  thread: upThread,
+  thread_gone: (t: { id: string }) => setState((s) => ({ threads: s.threads.filter((x) => x.id !== t.id), messages: s.messages.filter((m) => m.thread !== t.id), thread: s.thread === t.id ? '' : s.thread })),
+  project: (p: Project) => setState((s) => ({ projects: put(s.projects, p) })),
+  project_gone: (p: { id: string }) => setState((s) => { const projects = s.projects.filter((x) => x.id !== p.id); return { projects, project: s.project === p.id ? projects[0]!.id : s.project }; }),
+  downloads: (f: Files) => setState((s) => { const x = files(f), same = x.ready.size === s.ready.size && [...x.ready].every((m) => s.ready.has(m)); return same ? { ...x, ready: s.ready } : x; }),
+  ready: (m: { model: string; name: string }) => getState().toast({ title: `${m.name} is ready`, kind: modelById(m.model)?.type }),
+  engine: (e: Engine) => { const was = getState().engines.find((x) => x.id === e.id); setState((s) => ({ engines: put(s.engines, e) })); if (was?.state === 'installing' && e.state === 'ready') { getState().toast({ title: `${e.name} is installed` }); void needs(); } if (was?.state === 'installing' && e.state === 'failed') getState().toast({ title: `${e.name} could not be installed`, body: e.error, tone: 'bad' }); },
+  gpu: (gpu: Gpu) => setState({ gpu }),
+  ram: (ram: { usedMb: number; totalMb: number }) => setState({ ram }),
+  system: (system: System) => setState({ system, gpu: system.gpus[0] ?? null }),
+  run: (r: RawRun) => setState((s) => ({ runs: [...s.runs, named({ ...r, kept: r.status === 'done' }, s.projects)] })),
+  agent: (a: Agent) => setState((s) => ({ agents: put(s.agents, a) })),
+  agent_gone: (a: { id: string }) => setState((s) => ({ agents: s.agents.filter((x) => x.id !== a.id) })),
+  agent_log: (l: AgentLog) => setState((s) => ({ agentLog: [l, ...s.agentLog].slice(0, 300) })),
+  approval: (a: Approval) => { setState((s) => ({ approvals: put(s.approvals, a) })); if (usePrefs.getState().sound) cue.alert(); getState().toast({ title: `${a.agent} is asking`, body: a.summary, action: { label: 'Answer', run: () => useUi.getState().go('agents') } }); },
+  answered: (a: { id: string }) => setState((s) => ({ approvals: s.approvals.filter((x) => x.id !== a.id) })),
+  pipeline: (p: Pipeline) => { if (!timers.has(`pipe-${p.id}`)) setState((s) => ({ pipelines: put(s.pipelines, p) })); },
+  pipeline_gone: (p: { id: string }) => setState((s) => ({ pipelines: s.pipelines.filter((x) => x.id !== p.id) })),
+  pipeline_run: (r: PipelineRun) => { const was = getState().pipelineRuns.find((x) => x.id === r.id); setState((s) => ({ pipelineRuns: put(s.pipelineRuns.filter((x) => x.id === r.id || x.pipe !== r.pipe), r) })); if (was?.state === 'going' && r.state === 'done') { const last = Object.values(r.results).at(-1); getState().toast({ title: `${r.name} is finished`, action: last ? { label: 'Open the result', run: () => useUi.getState().set({ viewing: last }) } : undefined }); } },
+  toast: (t: Omit<Toast, 'id'>) => getState().toast(t),
+  dictation: (d: Partial<Dictated> & { said?: Said }) => {
+    setState((s) => ({ heard: { ...(d.state === 'starting' || !s.heard ? { text: '', sure: '' } : s.heard), ...d } as Dictated, said: d.said && s.dictation.history ? [d.said, ...s.said] : s.said }));
+    const ui = useUi.getState(); if (d.state === 'starting' || d.state === 'listening') ui.set({ dictating: true }); if (d.state === 'cancelled') ui.set({ dictating: false });
+  },
+  dictation_settings: (dictation: DictationSettings) => { if (!timers.has('dictation')) setState({ dictation }); },
+  voice: (loud: number) => setState({ loud }),
 };
-const CUTS = ['armchair', 'armchair-2', 'armchair-3', 'vessels', 'lighthouse', 'room', 'stairs'];
-const cutOf = (src: string) => { const n = src.match(/samples\/([\w-]+)\.webp/)?.[1] ?? ''; return CUTS.includes(n) ? `/samples/${n}-cut.webp` : src; };
-/** What the job will become, known ahead so the weave can show it arriving. */
-export function preview(job: Job): string {
-  const src = useLab.getState().assets.find((a) => a.id === job.source);
-  if (job.kind === 'image') return job.capability === 'image.generate' || job.capability === 'image.edit' ? `/samples/${pickImage(job)[0]}.webp` : src?.src ?? '/samples/room.webp';
-  if (job.kind === 'video') return '/samples/sea.webp';
-  return src?.src ?? src?.poster ?? '';
+async function needs() { const d = await call<{ needs: string[] }>('GET', 'dictation').catch(() => null); if (d) setState({ dictationNeeds: d.needs }); }
+
+/** A job started, ended or failed: sounds and messages belong to the window. */
+function changed(j: Job, was?: Job) {
+  const sound = usePrefs.getState().sound, lab = getState();
+  if (j.state === 'running' && sound) cue.pluck(j.kind);
+  if (j.state === 'done' && was) { if (sound) cue.done(j.kind); if (document.hidden || useUi.getState().screen !== 'chat') lab.toast({ title: `${j.title} is finished`, kind: j.kind, action: j.result ? { label: 'Open', run: () => useUi.getState().set({ viewing: j.result! }) } : undefined }); }
+  if (j.state === 'failed' && was) { if (sound) cue.alert(); lab.toast({ title: j.error ?? 'A job failed', body: j.fix, tone: 'bad' }); }
 }
 
-function finish(job: Job) {
-  const s = useLab.getState(), src = s.assets.find((a) => a.id === job.source), m = modelById(job.modelId)!, ms = Date.now() - (job.startedAt ?? Date.now());
-  if (job.kind === 'language') { patch(job.id, { state: 'done', overall: 1, endedAt: Date.now(), vramMb: 0 }); useLab.setState((x) => ({ messages: x.messages.map((q) => (q.id === job.messageId ? { ...q, text: REPLIES.default! } : q)) })); return; }
-  const base = { id: uid('a'), kind: job.kind, prompt: job.prompt, model: `${m.name}`, seed: job.seed, ms, project: job.project, agent: job.agent, createdAt: Date.now(), from: src?.id, licence: m.licence, favourite: false, tags: [], bytes: 1_700_000 } satisfies Partial<Asset>;
-  const how: Record<string, string> = { 'image.edit': 'Edited', 'image.upscale': 'Upscaled', 'image.cutout': 'Cut out', 'video.generate': 'Animated', 'video.interpolate': 'Smoothed', '3d.create': 'Made 3D' };
-  const [file, name] = pickImage(job); let a: Asset;
-  if (job.kind === 'image') a = { ...base, name: job.capability === 'image.generate' ? name : `${src?.name ?? 'Picture'}, ${(how[job.capability] ?? 'edited').toLowerCase()}`, src: job.capability === 'image.cutout' ? cutOf(preview(job)) : preview(job), width: job.capability === 'image.upscale' ? 4096 : 1024, height: job.capability === 'image.upscale' ? 4096 : 1024, how: how[job.capability], tags: job.capability === 'image.cutout' ? ['cut-out'] : [file.split('-')[0]!] };
-  else if (job.kind === 'video') a = { ...base, name: src ? `${src.name}, moving` : 'Open water, moving', src: '/samples/sea.webm', poster: '/samples/sea.webp', width: 640, height: 360, seconds: 4, how: how[job.capability], tags: ['clip'] };
-  else if (job.kind === '3d') a = { ...base, name: `${src?.name ?? 'Armchair'} model`, poster: src?.src ?? '/samples/armchair.webp', how: 'Made 3D', bytes: 8_400_000, tags: ['glb'] };
-  else { const k = job.capability; a = { ...base, name: k === 'audio.speak' ? 'Narration' : k === 'audio.music' ? 'Plucked loop' : 'Rain on tin', seconds: k === 'audio.speak' ? 7 : k === 'audio.music' ? 16 : 8, src: k === 'audio.speak' ? '/samples/narration.mp3' : undefined, synth: k === 'audio.music' ? 'song' : k === 'audio.effects' ? 'rain' : undefined, peaks: k === 'audio.speak' ? speechPeaks : k === 'audio.music' ? songPeaks : rainPeaks, text: k === 'audio.speak' ? ASSETS.find((z) => z.id === 'a-voice')!.text : undefined, tags: ['audio'] }; }
-  patch(job.id, { state: 'done', overall: 1, endedAt: Date.now(), result: a.id, etaMs: 0, vramMb: 0 });
-  useLab.setState((x) => ({ assets: [a, ...x.assets], messages: x.messages.map((q) => (q.id === job.messageId ? { ...q, assetId: a.id } : q)), agentLog: job.agent ? [{ at: Date.now(), agent: job.agent, text: `Made “${a.name}”`, state: 'ok' as const }, ...x.agentLog] : x.agentLog }));
-  if (usePrefs.getState().sound) cue.done(job.kind);
+/** Connects, loads everything once, and listens from then on. */
+export async function start() {
+  setState({ link: 'loading', problem: '' });
+  try {
+    await link(); await load();
+    hear((t, d) => ON[t]?.(d), Object.keys(ON), (gone) => setState((s) => ({ link: gone ? 'lost' : s.link === 'lost' ? 'ready' : s.link })));
+  } catch (e) { setState({ link: 'failed', problem: e instanceof Error ? e.message : String(e) }); }
 }
 
-/** Memory in use, as the title bar shows it. */
-export const memory = (jobs: Job[]): { used: number; other: number; job?: Job; kind?: Kind } => { const j = jobs.find((x) => x.state === 'running'); return { used: j?.vramMb ?? 0, other: 496, job: j, kind: j?.kind }; };
-export const barOf = (j: Job): BarKind => j.phases[j.phase]?.bar ?? 'exact';
-export const projectName = (id: string) => PROJECTS.find((p) => p.id === id)?.name ?? id;
+// ------------------------------------------------------------------ small readings used by several screens
+/** The live picture of a running job, or what it starts from until there is one. */
+export const preview = (job: Job): string | undefined => { const from = getState().assets.find((a) => a.id === job.source); return job.preview > 0 && job.state === 'running' && job.kind !== '3d' ? address(`jobs/${job.id}/preview?n=${job.preview}`) : from?.poster ?? (from?.kind === 'image' ? from.src : undefined); };
+/** Graphics memory as the title bar shows it, in MB. While a job runs, what it did not bring belongs to other apps. */
+export const memory = (s: Pick<Lab, 'jobs' | 'gpu'>): { used: number; other: number; total: number; job?: Job; kind?: Kind } => { const job = s.jobs.find((x) => x.state === 'running'), all = s.gpu?.usedMb ?? 0, other = Math.min(all, 500); return { used: job ? all - other : 0, other: job ? other : all, total: s.gpu?.vramMb || 8192, job, kind: job?.kind }; };
+export const projectName = (x: string) => getState().projects.find((p) => p.id === x)?.name ?? x;
+export const kindOf = (cap: string): Kind => capability(cap)?.kind ?? 'image';
+/** How long this usually takes here, once it has been done a few times. */
+export const learned = (cap: string, model: string, q: Quality) => { const l = labelOf(cap), m = modelById(model)?.name, t = getState().runs.filter((r) => r.capability === l && r.model === m && r.quality.toLowerCase() === q && r.status === 'Finished').slice(-9).map((r) => r.total - (r.phases ?? []).filter(([id]) => id === 'start').reduce((n, [, ms]) => n + ms / 1000, 0)).sort((a, b) => a - b); return t.length > 1 ? t[Math.floor(t.length / 2)]! * 1000 : undefined; };

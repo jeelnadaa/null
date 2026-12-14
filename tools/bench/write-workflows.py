@@ -58,4 +58,26 @@ def trellis(id, fine, params): wf(id, "trellis-2", {"image": "", "seed": 1, **({
     "ao": n("BakeAmbientOcclusion", low_poly=["uv", 0], high_poly=["remesh", 0], resolution=1024, samples=64, max_distance=0.71, strength=1, bias=0.01), "apply": n("ApplyTextureToMesh", mesh=["uv", 0], base_color=["maps", 0], metallic=["maps", 1], roughness=["maps", 2], occlusion=["ao", 0], normal_map=["normal", 0]),
     "last": n("MeshSmoothNormals", mesh=["apply", 0], crease_angle=180), "file": n("MeshToFile3D", mesh=["last", 0]), "save": n("SaveGLB", mesh=["file", 0], filename_prefix="$job")})
 trellis("3d.create@trellis-2", False, {"triangles": 120000, "texture": 2048}); trellis("3d.create@trellis-2.maximum", True, {"triangles": 300000, "texture": 4096})
+
+wf("image.edit@flux-2-klein-4b", "flux-2-klein-4b", {"prompt": "", "seed": 1, "image": "", "megapixels": 1.0, "steps": 4},
+   [S("load", "Loading into memory", None, "clip", "text", "vae", "image", "size", "known", "unet"), S("generate", "Changing the image", "steps", "sample"), S("decode", "Finishing", None, "decode"), S("save", "Saving", None, "save")], {"node": "save", "kind": "image"}, {
+    "clip": n("CLIPLoader", clip_name="qwen_3_4b_fp4_flux2.safetensors", type="flux2", device="default"), "text": n("CLIPTextEncode", clip=["clip", 0], text="$prompt"), "zero": n("ConditioningZeroOut", conditioning=["text", 0]), "vae": n("VAELoader", vae_name="flux2-vae.safetensors"),
+    "image": n("LoadImage", image="$image"), "size": n("ImageScaleToTotalPixels", image=["image", 0], upscale_method="lanczos", megapixels="$megapixels", resolution_steps=16), "dims": n("GetImageSize", image=["size", 0]), "known": n("VAEEncode", pixels=["size", 0], vae=["vae", 0]),
+    "pos": n("ReferenceLatent", conditioning=["text", 0], latent=["known", 0]), "neg": n("ReferenceLatent", conditioning=["zero", 0], latent=["known", 0]), "unet": n("UnetLoaderGGUF", unet_name="flux-2-klein-4b-Q8_0.gguf"), "guide": n("CFGGuider", model=["unet", 0], positive=["pos", 0], negative=["neg", 0], cfg=1),
+    "noise": n("RandomNoise", noise_seed="$seed"), "sampler": n("KSamplerSelect", sampler_name="euler"), "sigmas": n("Flux2Scheduler", steps="$steps", width=["dims", 0], height=["dims", 1]), "latent": n("EmptyFlux2LatentImage", width=["dims", 0], height=["dims", 1], batch_size=1),
+    "sample": n("SamplerCustomAdvanced", noise=["noise", 0], guider=["guide", 0], sampler=["sampler", 0], sigmas=["sigmas", 0], latent_image=["latent", 0]), "decode": n("VAEDecode", samples=["sample", 0], vae=["vae", 0]), "save": n("SaveImage", images=["decode", 0], filename_prefix="$job")})
+
+wf("image.upscale@real-esrgan", "real-esrgan", {"image": "", "scale": 1.0},
+   [S("load", "Loading into memory", None, "image", "model"), S("generate", "Sharpening tiles", "tiles", "more"), S("save", "Saving", None, "fit", "save")], {"node": "save", "kind": "image"}, {
+    "image": n("LoadImage", image="$image"), "model": n("UpscaleModelLoader", model_name="RealESRGAN_x4plus.safetensors"), "more": n("ImageUpscaleWithModel", upscale_model=["model", 0], image=["image", 0]),
+    "fit": n("ImageScaleBy", image=["more", 0], upscale_method="lanczos", scale_by="$scale"), "save": n("SaveImage", images=["fit", 0], filename_prefix="$job")})
+
+wf("audio.music@ace-step-1.5", "ace-step-1.5", {"prompt": "", "lyrics": "[Instrumental]", "seed": 1, "seconds": 30, "steps": 50, "bpm": 110, "key": "C major", "language": "en"},
+   [S("load", "Loading into memory", None, "clip"), S("plan", "Writing the score", "notes", "text"), S("generate", "Composing", "steps", "unet", "sample"), S("decode", "Finishing", None, "vae", "decode"), S("save", "Saving", None, "save")], {"node": "save", "kind": "audio"}, {
+    "clip": n("DualCLIPLoader", clip_name1="qwen_0.6b_ace15.safetensors", clip_name2="qwen_1.7b_ace15.safetensors", type="ace", device="default"),
+    "text": n("TextEncodeAceStepAudio1.5", clip=["clip", 0], tags="$prompt", lyrics="$lyrics", seed="$seed", bpm="$bpm", duration="$seconds", timesignature="4", language="$language", keyscale="$key", generate_audio_codes=True, cfg_scale=2, temperature=0.85, top_p=0.9, top_k=0, min_p=0),
+    "zero": n("ConditioningZeroOut", conditioning=["text", 0]), "unet": n("UNETLoader", unet_name="acestep_v1.5_sft.safetensors", weight_dtype="default"), "shift": n("ModelSamplingAuraFlow", model=["unet", 0], shift=3), "latent": n("EmptyAceStep1.5LatentAudio", seconds="$seconds", batch_size=1),
+    "sample": n("KSampler", model=["shift", 0], positive=["text", 0], negative=["zero", 0], latent_image=["latent", 0], seed="$seed", steps="$steps", cfg=7, sampler_name="euler", scheduler="simple", denoise=1),
+    "vae": n("VAELoader", vae_name="ace_1.5_vae.safetensors"), "decode": n("VAEDecodeAudio", samples=["sample", 0], vae=["vae", 0]), "save": n("SaveAudioMP3", audio=["decode", 0], filename_prefix="$job", quality="V0")})
+
 print(sorted(p.name for p in out.iterdir()))

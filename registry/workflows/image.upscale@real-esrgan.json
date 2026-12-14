@@ -1,0 +1,87 @@
+{
+ "id": "image.upscale@real-esrgan",
+ "engine": "comfy",
+ "model": "real-esrgan",
+ "params": {
+  "image": "",
+  "scale": 1.0
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "image",
+    "model"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Sharpening tiles",
+   "unit": "tiles",
+   "nodes": [
+    "more"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "fit",
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "image"
+ },
+ "graph": {
+  "image": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$image"
+   }
+  },
+  "model": {
+   "class_type": "UpscaleModelLoader",
+   "inputs": {
+    "model_name": "RealESRGAN_x4plus.safetensors"
+   }
+  },
+  "more": {
+   "class_type": "ImageUpscaleWithModel",
+   "inputs": {
+    "upscale_model": [
+     "model",
+     0
+    ],
+    "image": [
+     "image",
+     0
+    ]
+   }
+  },
+  "fit": {
+   "class_type": "ImageScaleBy",
+   "inputs": {
+    "image": [
+     "more",
+     0
+    ],
+    "upscale_method": "lanczos",
+    "scale_by": "$scale"
+   }
+  },
+  "save": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "images": [
+     "fit",
+     0
+    ],
+    "filename_prefix": "$job"
+   }
+  }
+ }
+}

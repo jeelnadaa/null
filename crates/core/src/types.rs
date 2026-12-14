@@ -94,6 +94,9 @@ pub struct Job {
     /// more than text: segments with times, for example
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output: Option<Value>,
+    /// what is happening, when the phase name does not say it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     /// what must be downloaded or installed first
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting: Option<String>,

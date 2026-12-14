@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core"]
+members = ["crates/core", "apps/desktop/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,3 +11,8 @@ repository = "https://github.com/jeelnadaa/null"
 strip = true
 lto = "thin"
 codegen-units = 1
+
+# checking a downloaded model reads gigabytes, so even test builds need fast libraries
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

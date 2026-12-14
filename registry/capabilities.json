@@ -57,6 +57,101 @@
   "needs": null
  },
  {
+  "id": "image.edit",
+  "kind": "image",
+  "label": "Edit an image",
+  "hint": "Make the fabric violet",
+  "does": "Changes a picture from words and keeps the rest as it is.",
+  "needs": "image",
+  "vramMb": 7000,
+  "ways": [
+   {
+    "model": "flux-2-klein-4b",
+    "engine": "comfy",
+    "workflow": "image.edit@flux-2-klein-4b",
+    "settings": {
+     "draft": {
+      "megapixels": 0.6
+     },
+     "quality": {},
+     "maximum": {
+      "megapixels": 1.5,
+      "steps": 6
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 7000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 9000,
+      "label": "Changing the image",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 1500,
+      "label": "Finishing",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 400,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "image.upscale",
+  "kind": "image",
+  "label": "Upscale",
+  "hint": "Four times larger",
+  "does": "Makes a picture four times as wide and high.",
+  "needs": "image",
+  "vramMb": 3000,
+  "ways": [
+   {
+    "model": "real-esrgan",
+    "engine": "comfy",
+    "workflow": "image.upscale@real-esrgan",
+    "settings": {
+     "draft": {
+      "scale": 0.5
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 600,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 7000,
+      "label": "Sharpening tiles",
+      "bar": "exact",
+      "unit": "tiles"
+     },
+     {
+      "id": "save",
+      "ms": 2500,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
   "id": "image.cutout",
   "kind": "image",
   "label": "Remove background",
@@ -307,6 +402,69 @@
    }
   ],
   "needs": null
+ },
+ {
+  "id": "audio.music",
+  "kind": "audio",
+  "label": "Make music",
+  "hint": "A calm plucked-string loop",
+  "does": "Composes music from words. Add “Lyrics:” and the words on a new line to have it sung.",
+  "needs": null,
+  "vramMb": 6000,
+  "ways": [
+   {
+    "model": "ace-step-1.5",
+    "engine": "comfy",
+    "workflow": "audio.music@ace-step-1.5",
+    "settings": {
+     "draft": {
+      "steps": 25,
+      "seconds": 20
+     },
+     "quality": {
+      "seconds": 40
+     },
+     "maximum": {
+      "seconds": 90,
+      "steps": 60
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 9000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "plan",
+      "ms": 20000,
+      "label": "Writing the score",
+      "bar": "exact",
+      "unit": "notes"
+     },
+     {
+      "id": "generate",
+      "ms": 25000,
+      "label": "Composing",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 2500,
+      "label": "Finishing",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 500,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
  },
  {
   "id": "audio.transcribe",

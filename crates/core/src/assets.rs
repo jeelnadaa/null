@@ -115,7 +115,7 @@ impl Core {
             file,
             mime: mime.into(),
             bytes,
-            thumb: look.thumb,
+            thumb: look.thumb.or(info.thumb),
             width: look.width,
             height: look.height,
             seconds: look.seconds,
@@ -224,9 +224,11 @@ impl Core {
         for a in &old {
             self.db.with(|c| c.execute("DELETE FROM assets WHERE id = ?1", [&a.id]))?;
             let users: i64 = self.db.with(|c| c.query_row("SELECT count(*) FROM assets WHERE hash = ?1", [&a.file], |r| r.get(0)))?;
+            // a 3D model borrows the small picture of what it was made from
+            let pictured = self.db.query::<Asset>("SELECT data FROM assets", [])?.iter().any(|x| x.thumb == a.thumb);
             if users == 0 {
                 let _ = std::fs::remove_file(self.asset_path(a));
-                if let Some(t) = &a.thumb {
+                if let Some(t) = a.thumb.as_ref().filter(|_| !pictured) {
                     let _ = std::fs::remove_file(self.paths.thumbs().join(t));
                 }
             }
@@ -277,7 +279,7 @@ fn size(said: &str) -> Option<(u32, u32)> {
 }
 /// The loudest moment in each slice, scaled so quiet recordings are still visible.
 fn peaks(pcm: &[u8], n: usize) -> Vec<f32> {
-    let loud: Vec<f32> = pcm.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])).abs() / 32768.0).collect();
+    let loud: Vec<f32> = pcm.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)).abs() / 32768.0).collect();
     if loud.is_empty() {
         return vec![0.05; n];
     }

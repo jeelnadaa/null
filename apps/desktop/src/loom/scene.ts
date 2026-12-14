@@ -4,7 +4,7 @@ import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import type { Kind } from '../engine/types';
 import { KIND_ORDER, mix, rgb, type RGB } from '../weave/colour';
 import { drawdown, REPEAT, type Draft } from '../weave/draft';
-import { buildChair } from './chair';
+import { buildBobbin } from './bobbin';
 import { clothFragment, clothVertex, HEIGHT as H, pieceFragment, pieceVertex, pointsFragment, pointsVertex, THREADS as N, warpFragment, warpVertex, WIDTH as W } from './shaders';
 
 /** What the loom should show: plain numbers from job events. The scene only eases between them, it never invents progress. */
@@ -92,7 +92,7 @@ export class LoomScene {
   }
 
   private buildPiece() {
-    const g = buildChair();
+    const g = buildBobbin();
     const make = (base: RGB): Uniforms => ({ uStage: { value: 0 }, uBase: { value: new THREE.Vector3(...base) }, uDye: { value: new THREE.Vector3() }, uYarn: { value: new THREE.Vector3(0.7, 0.7, 0.7) } });
     this.pieceU = [make([0.16, 0.56, 0.49]), make([0.42, 0.25, 0.14])];
     const meshes = [g.body, g.legs].map((geo, i) => new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, uniforms: this.pieceU[i]!, vertexShader: pieceVertex, fragmentShader: pieceFragment })));
