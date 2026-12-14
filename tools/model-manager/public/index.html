@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Models · null</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/special-gothic-latin-wdth-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip" href="#list">Skip to the models</a>
+<header class="top">
+  <div class="brand"><svg class="mark" viewBox="0 0 64 64" width="46" height="46" aria-hidden="true"><path d="M5.24 48.72L10.32 43.63" fill="none" class="s-image" stroke-width="2.55"/><path d="M18.94 35.02L48.72 5.24" fill="none" class="s-image" stroke-width="2.55"/><path d="M7.45 51.53L38.63 20.35" fill="none" class="s-video" stroke-width="2.55"/><path d="M46.7 12.28L51.53 7.45" fill="none" class="s-video" stroke-width="2.55"/><path d="M9.66 54.34L14.61 49.39" fill="none" class="s-audio" stroke-width="2.55"/><path d="M22.52 41.48L54.34 9.66" fill="none" class="s-audio" stroke-width="2.55"/><path d="M12.47 56.55L43.65 25.37" fill="none" class="s-d3" stroke-width="2.55"/><path d="M51.72 17.3L56.55 12.47" fill="none" class="s-d3" stroke-width="2.55"/><path d="M15.28 58.76L20.37 53.68" fill="none" class="s-language" stroke-width="2.55"/><path d="M28.98 45.06L58.76 15.28" fill="none" class="s-language" stroke-width="2.55"/><path d="M11.73 43.89A23.5 23.5 0 0 1 40.51 10.09L33.06 17.54A14.5 14.5 0 0 0 18.45 37.17Z" class="f-ink"/><path d="M53.91 23.49A23.5 23.5 0 0 1 20.11 52.27L26.83 45.55A14.5 14.5 0 0 0 46.46 30.94Z" class="f-ink"/><path d="M44.94 12.38A23.5 23.5 0 0 1 46.85 13.79L40.44 20.21A14.5 14.5 0 0 0 38.35 18.97Z" class="f-ink"/><path d="M50.21 17.15A23.5 23.5 0 0 1 51.62 19.06L45.03 25.65A14.5 14.5 0 0 0 43.79 23.56Z" class="f-ink"/><path d="M14.57 47.77A23.5 23.5 0 0 0 16.23 49.43L22.61 43.05A14.5 14.5 0 0 1 20.95 41.39Z" class="f-ink"/></svg><div><h1><span class="vh">null </span><svg class="word" viewBox="0 0 166 76" height="24" width="52" aria-hidden="true"><path d="M13.4 24V72" fill="none" class="s-ink" stroke-width="12.4"/><path d="M7.2 30.2H26.8A13.4 13.4 0 0 1 40.2 43.6V72" fill="none" class="s-ink" stroke-width="12.4"/><path d="M86.8 24V72" fill="none" class="s-ink" stroke-width="12.4"/><path d="M93 65.8H73.4A13.4 13.4 0 0 1 60 52.4V24" fill="none" class="s-ink" stroke-width="12.4"/><path d="M106.4 4V72" fill="none" class="s-ink" stroke-width="12.4"/><path d="M130 4V72" fill="none" class="s-ink" stroke-width="12.4"/></svg>Models</h1><p id="summary">Reading the list</p></div></div>
+  <section class="now" aria-label="Current downloads">
+    <div class="now-line"><strong id="now-title">Nothing is downloading</strong><span id="now-detail" class="mono"></span></div>
+    <progress id="now-bar" max="1" value="0" aria-labelledby="now-title"></progress>
+  </section>
+  <section class="disk" aria-label="Disk space">
+    <div class="now-line"><strong>Disk</strong><span id="disk-text" class="mono"></span></div>
+    <div id="disk-bar" class="diskbar" role="img" aria-label="Disk use"><i class="used"></i><i class="mine"></i><i class="want"></i></div>
+  </section>
+  <button class="btn quiet" id="pause-all" hidden>Pause all</button>
+</header>
+
+<div class="bar">
+  <div class="seg" role="group" aria-label="Type" id="types"></div>
+  <div class="seg" role="group" aria-label="Show" id="shows"></div>
+  <label class="search"><span class="vh">Search models</span><input type="search" id="q" placeholder="Search models" autocomplete="off" spellcheck="false"></label>
+  <label class="field">At once <select id="parallel"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+  <label class="field">Speed limit <select id="limit"><option value="0">None</option><option value="5">5 MB/s</option><option value="10">10 MB/s</option><option value="25">25 MB/s</option><option value="50">50 MB/s</option></select></label>
+</div>
+
+<main id="list" tabindex="-1"></main>
+
+<div class="tray" id="tray" hidden>
+  <span><strong id="pick-count"></strong> <span id="pick-size" class="mono"></span></span>
+  <button class="btn quiet" id="pick-clear">Clear</button>
+  <button class="btn" id="pick-go">Download</button>
+</div>
+
+<dialog id="ask" closedby="any" aria-labelledby="ask-title">
+  <form method="dialog">
+    <h2 id="ask-title"></h2>
+    <div id="ask-body"></div>
+    <div class="row"><button class="btn quiet" value="no" autofocus>Keep it</button><button class="btn danger" value="yes" id="ask-yes">Delete</button></div>
+  </form>
+</dialog>
+<div id="toast" popover="manual" role="status"></div>
+<noscript>This page needs JavaScript to control downloads.</noscript>
+</body>
+</html>

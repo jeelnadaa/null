@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+*.log
+__pycache__/
+.venv/
+.claude/*
+!.claude/launch.json
+# signing keys and tokens never belong here
+*.key
+*.key.pub
+.env*
