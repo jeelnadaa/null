@@ -37,7 +37,7 @@ jobs:
       version: ${{ steps.decide.outputs.version }}
       release_id: ${{ steps.draft.outputs.id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Decide whether this push is a release
@@ -113,14 +113,12 @@ jobs:
       - name: Open a draft release
         if: steps.decide.outputs.release == 'true'
         id: draft
-        uses: actions/github-script@v7
         env:
           V: ${{ steps.decide.outputs.version }}
-        with:
-          script: |
-            const v = process.env.V;
-            const r = await github.rest.repos.createRelease({ ...context.repo, tag_name: `v${v}`, name: `null ${v}`, body: require('fs').readFileSync('notes.md', 'utf8'), draft: true });
-            core.setOutput('id', r.data.id);
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="v$V" -f name="null $V" -F draft=true -F body=@notes.md -q .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -138,10 +136,10 @@ jobs:
     name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: v${{ needs.plan.outputs.version }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
