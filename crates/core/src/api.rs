@@ -200,13 +200,14 @@ fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0, |d, (x, y)| d | (x ^ y)) == 0
 }
 fn share(mut r: Response, origin: Option<String>) -> Response {
+    // pictures are first shown plainly and later woven, which asks again with an origin: the two answers must not share a place in the cache
+    r.headers_mut().insert(header::VARY, HeaderValue::from_static("origin"));
     if let Some(o) = origin.and_then(|o| HeaderValue::from_str(&o).ok()) {
         let h = r.headers_mut();
         h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, o);
         h.insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type"));
         h.insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, PUT, DELETE"));
         h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
-        h.insert(header::VARY, HeaderValue::from_static("origin"));
     }
     r
 }

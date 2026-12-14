@@ -23,6 +23,8 @@
 - **Statistics** show what you made, how long it took and which model did best. They never contain your words.
 - **Agents and your own projects** can use it, each with its own rules. [How to connect them](docs/CONNECT.md).
 
+![A toy train as a 3D model, made from one generated picture](docs/images/model.webp)
+
 ![The library, with real results](docs/images/library.webp)
 
 ## Install

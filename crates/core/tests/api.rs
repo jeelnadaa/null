@@ -153,6 +153,16 @@ async fn files_are_stored_once_served_in_parts_and_leave_through_the_bin() {
     let part = l.http.get(format!("{}/v1/assets/{ida}/file?key={}", l.url, l.core.key)).header("range", "bytes=0-7").send().await.unwrap();
     assert_eq!((part.status().as_u16(), part.headers()["content-type"].to_str().unwrap()), (206, "image/png"));
     assert_eq!(&part.bytes().await.unwrap()[1..4], b"PNG");
+    // a picture shown plainly must not be reused where pixels are read, which needs the permission header
+    for origin in [None, Some("http://tauri.localhost")] {
+        let mut r = l.http.get(format!("{}/v1/assets/{ida}/thumb?key={}", l.url, l.core.key));
+        if let Some(o) = origin {
+            r = r.header("origin", o);
+        }
+        let r = r.send().await.unwrap();
+        assert_eq!(r.headers()["vary"], "origin");
+        assert_eq!(r.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap()), origin);
+    }
     l.own("DELETE", &format!("/v1/assets/{ida}"), json!({})).await;
     assert_eq!(l.own("GET", "/v1/bin", Value::Null).await.1["assets"].as_array().unwrap().len(), 1);
     assert_eq!(l.own("DELETE", "/v1/bin", json!({})).await.1["deleted"], 1);
