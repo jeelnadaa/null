@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           echo '{"bundle":{"createUpdaterArtifacts":false}}' > unsigned.json
-          npx tauri build --target ${{ matrix.target }} --config unsigned.json
+          npm run tauri build -- --target ${{ matrix.target }} --config unsigned.json # started the way the release does it
       - uses: actions/upload-artifact@v7
         with:
           name: null-${{ matrix.name }}
