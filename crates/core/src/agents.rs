@@ -105,7 +105,9 @@ pub fn settle(p: &Path) -> Result<PathBuf> {
 }
 /// Paths as people write them, without the prefix Windows adds.
 pub fn plain(p: &Path) -> String {
-    p.to_string_lossy().trim_start_matches(r"\\?\").to_string()
+    let s = p.to_string_lossy();
+    let s = s.trim_start_matches(r"\\?\");
+    if cfg!(windows) { s.replace('/', r"\") } else { s.to_string() }
 }
 
 impl Core {

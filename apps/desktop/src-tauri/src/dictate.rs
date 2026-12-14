@@ -1,15 +1,22 @@
 //! Hold a key in any app, speak, let go: the words are typed where the cursor is.
 use null_core::Core;
 use serde_json::json;
-use std::{str::FromStr, sync::Arc, time::Duration};
+use std::{
+    str::FromStr,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use tauri::{AppHandle, Manager, Runtime, State, WebviewUrl, WebviewWindowBuilder, plugin::TauriPlugin};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
-const USUAL: &str = "Ctrl+Alt+Space";
+/// The first one that no other app has taken is used, until you choose your own.
+const USUAL: [&str; 5] = ["Ctrl+Alt+Space", "Ctrl+Shift+Space", "Ctrl+Alt+D", "Ctrl+Alt+N", "F9"];
 
-fn saved(core: &Core) -> String {
-    core.db.kv("setting.dictationKey").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| USUAL.into())
+fn chosen(core: &Core) -> Option<String> {
+    core.db.kv("setting.dictationKey").and_then(|v| v.as_str().map(String::from))
 }
+/// The key that works now.
+static ACTIVE: Mutex<String> = Mutex::new(String::new());
 
 pub fn shortcut<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_global_shortcut::Builder::new()
@@ -56,8 +63,10 @@ fn listen(core: Arc<Core>, into: Option<String>) {
 /// Registers the key and gives the core its way to type.
 pub fn begin(app: &AppHandle) {
     let core = app.state::<Arc<Core>>().inner().clone();
-    if let Err(e) = register(app, &saved(&core)) {
-        tracing::warn!("the dictation key is taken by another app: {e}");
+    let wanted: Vec<String> = chosen(&core).map(|k| vec![k]).unwrap_or_else(|| USUAL.iter().map(|k| k.to_string()).collect());
+    if !wanted.iter().any(|k| register(app, k).is_ok()) {
+        tracing::warn!("every dictation key is taken by another app");
+        core.emit("toast", json!({"title": "The dictation key is taken by another app", "body": "Choose another one under Dictation.", "tone": "bad"}));
     }
     let _ = core.ear.typist.set(Box::new(type_out));
     // hide the small window when a sentence is done
@@ -84,18 +93,21 @@ fn register(app: &AppHandle, key: &str) -> Result<(), String> {
     let s = Shortcut::from_str(key).map_err(|e| e.to_string())?;
     let g = app.global_shortcut();
     let _ = g.unregister_all();
-    g.register(s).map_err(|e| e.to_string())
+    g.register(s).map_err(|e| e.to_string())?;
+    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = key.into();
+    Ok(())
 }
 
 #[tauri::command]
-pub fn dictation_key(core: State<Arc<Core>>) -> String {
-    saved(&core)
+pub fn dictation_key() -> String {
+    ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 /// Changes the key. If another app already has it, the old one stays.
 #[tauri::command]
 pub fn set_dictation_key(app: AppHandle, core: State<Arc<Core>>, key: String) -> Result<String, String> {
+    let before = dictation_key();
     if let Err(e) = register(&app, &key) {
-        let _ = register(&app, &saved(&core));
+        let _ = register(&app, &before);
         return Err(format!("{key} cannot be used. Another app may have it. ({e})"));
     }
     core.db.set_kv("setting.dictationKey", &json!(key)).map_err(|e| e.to_string())?;

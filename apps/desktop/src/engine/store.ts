@@ -61,7 +61,9 @@ export const useLab = create<Lab>((set, get) => ({
     if (!thread) { const t = await tried(call<Thread>('POST', 'threads', { project: s.project })); if (!t) return false; thread = t.id; upThread(t); set({ thread }); }
     const job = await tried(call<Job>('POST', 'send', { thread, capability: o.capability, prompt: text, quality: o.quality, source, fetch: o.fetch ?? false, params: o.params ?? {} }));
     if (!job) return false;
-    upJob(job); set({ attached: null }); return true;
+    // the job may have started before this answer arrived, and then the newer news counts
+    if (!get().jobs.some((j) => j.id === job.id)) upJob(job);
+    set({ attached: null }); return true;
   },
   cancel: (x) => void tried(call('DELETE', `jobs/${id(x)}`)),
   retry: (x, quality) => void tried(call<Job>('POST', `jobs/${id(x)}/retry`, { quality, fetch: true })),

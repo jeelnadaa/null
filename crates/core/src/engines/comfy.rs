@@ -4,7 +4,7 @@ use crate::{
     Core,
     assets::Made,
     jobs::Reporter,
-    registry::{WORKFLOWS, Workflow},
+    registry::{Stage, WORKFLOWS, Workflow},
     util,
 };
 use anyhow::{Context, anyhow};
@@ -137,7 +137,7 @@ impl Comfy {
 
     /// Listens until the job ends. Every event is the engine's own, so the bars show real work.
     async fn follow(&mut self, core: &Core, w: &Workflow, id: &str, socket: &mut Socket, r: &Reporter) -> Result<(), Trouble> {
-        let stage_of = |node: &str| w.stages.iter().find(|s| s.nodes.iter().any(|n| n == node));
+        let stage_of = |node: &str| stage_of(w, node);
         let mut asked: Option<Instant> = None;
         loop {
             let next = tokio::select! {
@@ -199,6 +199,15 @@ impl Comfy {
             }
         }
     }
+}
+
+/// Which visible stage a node belongs to. The engine may load a part long before it is used, for example the decoder
+/// before the first step, so loading never counts as the stage that the part is for.
+fn stage_of<'a>(w: &'a Workflow, node: &str) -> Option<&'a Stage> {
+    if w.graph[node]["class_type"].as_str().is_some_and(|c| c.contains("Loader") || c.starts_with("Load")) {
+        return w.stages.iter().find(|s| s.id == "load");
+    }
+    w.stages.iter().find(|s| s.nodes.iter().any(|n| n == node))
 }
 
 /// Live pictures arrive as binary messages: an event number, then either an image format or a block of notes, then the image.
@@ -274,6 +283,18 @@ mod tests {
         }
         assert_eq!(preview(&[0, 0]), None);
         assert_eq!(preview(&[0, 0, 0, 4, 255, 255, 255, 255]), None);
+    }
+    #[test]
+    fn loading_a_part_early_is_still_loading() {
+        for w in WORKFLOWS.values() {
+            for (id, node) in w.graph.as_object().unwrap() {
+                let class = node["class_type"].as_str().unwrap();
+                if class.contains("Loader") {
+                    assert_eq!(stage_of(w, id).map(|s| s.id.as_str()), Some("load"), "{} {id}", w.id);
+                }
+            }
+        }
+        assert_eq!(stage_of(&WORKFLOWS["image.generate@z-image-turbo"], "sample").unwrap().id, "generate");
     }
     #[test]
     fn finds_the_saved_file() {

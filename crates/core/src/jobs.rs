@@ -478,6 +478,8 @@ impl Core {
         let source = job.source.as_ref().and_then(|id| self.asset(id).ok().flatten());
         let model = REGISTRY.model(&job.model_id);
         let (how, after) = match job.capability.as_str() {
+            "image.edit" => ("Edited", "edited"),
+            "image.upscale" => ("Upscaled", "larger"),
             "image.cutout" => ("Cut out", "cut out"),
             "video.animate" => ("Animated", "moving"),
             "video.interpolate" => ("Smoothed", "smooth"),

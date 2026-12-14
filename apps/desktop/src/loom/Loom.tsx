@@ -35,7 +35,7 @@ export function Loom({ job, shown, playing = false, picture }: { job?: Job; show
   }, []);
   useEffect(() => { const s = scene.current; if (!s) return; s.motion = t.motion; s.ambient = ambient; s.theme(t.dyes, t.ink, t.ground, t.draft, t.dark); }, [t.key, t.motion, ambient]);
   const src = picture ?? (job && ['image', 'video'].includes(job.kind) ? preview(job) : shown?.kind === 'image' ? shown.src : shown?.poster);
-  useEffect(() => { let on = true; if (src) loadImage(src).then((i) => on && scene.current?.set({ image: i })).catch(() => {}); return () => { on = false; }; }, [src]);
+  useEffect(() => { let on = true; if (src) loadImage(src).then((i) => on && scene.current?.set({ image: i })).catch(() => {}); else scene.current?.set({ image: null }); return () => { on = false; }; }, [src]);
   const key = job ? `${job.id}${job.state}${job.phase}${job.phaseFrac}` : shown?.id ?? 'idle';
   useEffect(() => { scene.current?.set(stateOf(job, shown, playing)); }, [key, playing]);
   const move = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); scene.current?.pointer(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, true); };
