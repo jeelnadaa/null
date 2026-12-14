@@ -13,7 +13,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | Desktop app: tray, one instance, GPU check and guide | Done on Windows |
 | Automatic updates | Done, tested with a local server. Needs the signing key to go live |
 | Tests on Windows, macOS and Linux | Done, run on every push |
-| Installers | Windows built and tried. macOS and Linux build with the first release |
+| Installers | All six build (Windows, macOS, Linux, each for x64 and ARM). Only the Windows x64 one has been installed and run |
 | More models (Wan VACE, FLUX 3, voice cloning, rigging) | Planned |
 
 ## What has been tried for real
@@ -22,6 +22,7 @@ Updated with every step. **Done** means built, tested and pushed.
 - A second start of null brings the first one forward. A second core on the same folder is refused.
 - Ending the core leaves no engine behind. Downloads resume after a restart and are checked.
 - An agent made a picture and a 3D model, was refused when the answer was no, and saved the file when it was yes. It could not start a download.
+- A pipeline went from words to picture, cut-out and 3D model, with an approval and a second try on the way.
 - An installed 0.1.0 found 0.2.0, downloaded it, and installed it at the next start. A changed file was refused.
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
