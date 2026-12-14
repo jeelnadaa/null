@@ -1,0 +1,98 @@
+{
+ "id": "image.cutout@birefnet-v2",
+ "engine": "comfy",
+ "model": "birefnet-v2",
+ "params": {
+  "image": ""
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "image",
+    "model"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Finding the subject",
+   "nodes": [
+    "mask",
+    "invert",
+    "join"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "image"
+ },
+ "graph": {
+  "image": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$image"
+   }
+  },
+  "model": {
+   "class_type": "LoadBackgroundRemovalModel",
+   "inputs": {
+    "bg_removal_name": "birefnet_v2_dis5k_bf16.safetensors"
+   }
+  },
+  "mask": {
+   "class_type": "RemoveBackground",
+   "inputs": {
+    "bg_removal_model": [
+     "model",
+     0
+    ],
+    "image": [
+     "image",
+     0
+    ],
+    "resolution": 1024
+   }
+  },
+  "invert": {
+   "class_type": "InvertMask",
+   "inputs": {
+    "mask": [
+     "mask",
+     0
+    ]
+   }
+  },
+  "join": {
+   "class_type": "JoinImageWithAlpha",
+   "inputs": {
+    "image": [
+     "image",
+     0
+    ],
+    "alpha": [
+     "invert",
+     0
+    ]
+   }
+  },
+  "save": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "images": [
+     "join",
+     0
+    ],
+    "filename_prefix": "$job"
+   }
+  }
+ }
+}

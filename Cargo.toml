@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+members = ["crates/core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+repository = "https://github.com/jeelnadaa/null"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

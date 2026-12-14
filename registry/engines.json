@@ -1,0 +1,186 @@
+{
+ "uv": {
+  "version": "0.13.15",
+  "files": {
+   "windows-x86_64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-pc-windows-msvc.zip",
+     "size": 16060919,
+     "sha256": "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c"
+    }
+   ],
+   "windows-aarch64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-pc-windows-msvc.zip",
+     "size": 16191729,
+     "sha256": "3992b7145b046670430ef0b7797c6df30072f934c944cc3cd0ef67630eef2055"
+    }
+   ],
+   "macos-aarch64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-apple-darwin.tar.gz",
+     "size": 14977747,
+     "sha256": "fd5de59c5e2bb987ee79ecfc4176973a0ad0befa8a8833e2dbf09a17678a6c21"
+    }
+   ],
+   "macos-x86_64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-apple-darwin.tar.gz",
+     "size": 18025455,
+     "sha256": "75e3ab5a3697d6dcc63c1a164d22e1737b7f3d14f81ee0a139eae6727f95def5"
+    }
+   ],
+   "linux-x86_64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-unknown-linux-gnu.tar.gz",
+     "size": 17665243,
+     "sha256": "0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab"
+    }
+   ],
+   "linux-aarch64": [
+    {
+     "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-gnu.tar.gz",
+     "size": 16705348,
+     "sha256": "9c7ffc5ef480251577f6388ef1c09b5d717a61df5b23bdbd03ebf63ee9102767"
+    }
+   ]
+  }
+ },
+ "llama": {
+  "version": "b12977",
+  "name": "Language engine",
+  "does": "Runs language models and tidies dictated text",
+  "source": "https://github.com/ggml-org/llama.cpp",
+  "licence": "MIT",
+  "files": {
+   "windows-x86_64-cuda": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cuda-13.5-x64.zip",
+     "size": 234761095,
+     "sha256": "9498ee96fc0f1864422d0d9cc82edb0d5e604e3dc1b4dc80560d356a5d623a6e"
+    },
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/cudart-llama-bin-win-cuda-13.5-x64.zip",
+     "size": 426314199,
+     "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+    }
+   ],
+   "windows-x86_64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-vulkan-x64.zip",
+     "size": 38599391,
+     "sha256": "7eb25d19b6279242eadcd6bca45a1ffb2660b7de7fe074014ae6e2dc739c511f"
+    }
+   ],
+   "windows-aarch64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-win-cpu-arm64.zip",
+     "size": 13533655,
+     "sha256": "623c2062368a14660c16d837c6b9c71e36981f21ed0bb80e226ac631552f0782"
+    }
+   ],
+   "macos-aarch64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-arm64.tar.gz",
+     "size": 17066377,
+     "sha256": "3eca6041c3a4e1a42c56136c34b88c55f5dc52028b8947f3e688548de1d7b1c9"
+    }
+   ],
+   "macos-x86_64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-macos-x64.tar.gz",
+     "size": 12780508,
+     "sha256": "3c8fd1a9910907f13bb47481499222bad2ad47d23772347cb1c16663ace83a0f"
+    }
+   ],
+   "linux-x86_64-cuda": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-cuda-13.5-x64.tar.gz",
+     "size": 233670050,
+     "sha256": "2681e4e0c6ce86cd6ff90130b830a8afbeeb8da66ecb31003c22fd9b3e12b043"
+    },
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/cudart-llama-b12977-bin-ubuntu-cuda-13.5-x64.tar.gz",
+     "size": 444080262,
+     "sha256": "3be25df1d65371c4d7bba014ed12b8c4f2fcc557c3df2202b781503b6b876ba2"
+    }
+   ],
+   "linux-x86_64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-vulkan-x64.tar.gz",
+     "size": 36505403,
+     "sha256": "0c594d3959fc30b3bec61f7a6a488552bc78d97f3793ebd9e96400a4c168381a"
+    }
+   ],
+   "linux-aarch64": [
+    {
+     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-bin-ubuntu-vulkan-arm64.tar.gz",
+     "size": 29302450,
+     "sha256": "de471cf4f19b56cf41e08ea224ab821977a5d04073e493719e1b37fea0148611"
+    }
+   ]
+  }
+ },
+ "comfy": {
+  "version": "0.48.0",
+  "name": "Picture, video and 3D engine",
+  "does": "Runs image, video, sound and 3D models",
+  "source": "https://github.com/Comfy-Org/ComfyUI",
+  "licence": "GPL-3.0",
+  "python": "3.13",
+  "bytes": 7000000000,
+  "archives": [
+   {
+    "url": "https://github.com/Comfy-Org/ComfyUI/archive/96489a738aa2b10cf8505d63348543d5d9e0595a.tar.gz",
+    "to": "",
+    "size": 60000000
+   },
+   {
+    "url": "https://github.com/city96/ComfyUI-GGUF/archive/6ea2651e7df66d7585f6ffee804b20e92fb38b8a.tar.gz",
+    "to": "custom_nodes/ComfyUI-GGUF",
+    "size": 60000
+   }
+  ],
+  "torch": [
+   "torch==2.14.1",
+   "torchvision==0.29.1",
+   "torchaudio==2.11.0"
+  ],
+  "requirements": [
+   "-r",
+   "requirements.txt",
+   "gguf==0.19.0",
+   "transformers==5.27.1",
+   "imageio-ffmpeg==0.8.2"
+  ]
+ },
+ "voice": {
+  "version": "1",
+  "name": "Voice engine",
+  "does": "Speaks, listens and takes dictation",
+  "source": "https://github.com/jeelnadaa/null",
+  "licence": "Apache-2.0 and MIT parts",
+  "python": "3.12",
+  "bytes": 7000000000,
+  "archives": [],
+  "torch": [
+   "torch==2.14.1",
+   "torchaudio==2.11.0"
+  ],
+  "requirements": [
+   "qwen-tts==0.1.1",
+   "kokoro==0.9.4",
+   "faster-whisper==1.2.1",
+   "av<17",
+   "soundfile==0.14.0",
+   "transcribe-cpp==0.6.0",
+   "transformers==4.57.3",
+   "imageio-ffmpeg==0.8.2",
+   "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
+  ],
+  "cuda": [
+   "nvidia-cublas-cu12==12.9.2.10",
+   "nvidia-cudnn-cu12==9.29.0.40"
+  ]
+ }
+}

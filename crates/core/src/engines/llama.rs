@@ -1,0 +1,121 @@
+//! llama.cpp: answers, writing and looking at pictures. Also cleans up dictated text.
+use super::{Outcome, Task, Trouble, install, is_memory, launch, tail};
+use crate::{Core, jobs::Reporter, registry::REGISTRY, util};
+use anyhow::{Result, anyhow};
+use base64::{Engine as _, prelude::BASE64_STANDARD};
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+use tokio::process::Child;
+
+pub struct Llama {
+    child: Child,
+    port: u16,
+    model: String,
+}
+
+impl Llama {
+    pub async fn start(core: &Core, model: &str, r: &Reporter) -> Result<Self, Trouble> {
+        tokio::select! {
+            l = Self::open(core, model, 8192, true) => Ok(l?),
+            _ = r.cancel.cancelled() => Err(Trouble::Stopped), // dropping the attempt ends the program
+        }
+    }
+
+    /// Starts a server for one model. Small models can stay on the processor.
+    pub async fn open(core: &Core, model: &str, context: u32, gpu: bool) -> Result<Self> {
+        let m = REGISTRY.model(model).ok_or_else(|| anyhow!("unknown model {model}"))?;
+        let file = |eye: bool| m.files.iter().filter(|f| f.ends_with(".gguf")).find(|f| f.contains("mmproj") == eye).and_then(|f| core.downloads.locate(f));
+        let weights = file(false).ok_or_else(|| anyhow!("{} is not downloaded", m.name))?;
+        let port = util::free_port().await?;
+        let mut c = util::command(install::llama_server(&core.paths.engines().join("llama")).ok_or_else(|| anyhow!("the language engine is not installed"))?);
+        c.args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &context.to_string(), "-np", "1", "--jinja", "--no-webui"]).arg("-m").arg(weights);
+        c.args(["-ngl", if gpu { "99" } else { "0" }]);
+        if let Some(eye) = file(true) {
+            c.arg("--mmproj").arg(eye);
+        }
+        let child = launch(core, "llama", &mut c, false)?;
+        let mut me = Self { child, port, model: model.into() };
+        let began = Instant::now();
+        loop {
+            let up = core.http.get(me.url("health")).timeout(Duration::from_secs(2)).send().await;
+            if up.is_ok_and(|x| x.status().is_success()) {
+                return Ok(me);
+            }
+            if !me.alive() || began.elapsed() > Duration::from_secs(180) {
+                let why = tail(core, "llama");
+                me.stop().await;
+                return Err(anyhow!("The language engine did not start. {why}"));
+            }
+            tokio::time::sleep(Duration::from_millis(120)).await;
+        }
+    }
+    fn url(&self, path: &str) -> String {
+        format!("http://127.0.0.1:{}/{path}", self.port)
+    }
+    pub fn alive(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+    pub fn serves(&mut self, model: &str) -> bool {
+        self.model == model && self.alive()
+    }
+    pub async fn stop(&mut self) {
+        util::stop_tree(&mut self.child).await;
+    }
+
+    pub async fn run(&mut self, core: &Core, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
+        let mut turns = task.params.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+        turns.insert(0, json!({"role": "system", "content": task.params.get("system").and_then(Value::as_str).unwrap_or("You are the writing helper in null, a studio for pictures, video, sound and 3D. Answer plainly and briefly. Use short paragraphs, and no markdown tables.")}));
+        let mut content = vec![json!({"type": "text", "text": task.job.prompt})];
+        if let Some((a, path)) = task.source.as_ref().filter(|s| s.0.kind == "image") {
+            // a picture larger than this only costs time
+            let small = crate::assets::shrink(path, 1024).map_err(|e| Trouble::Input(format!("{} could not be read: {e}", a.name)))?;
+            content.insert(0, json!({"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{}", BASE64_STANDARD.encode(small))}}));
+        }
+        turns.push(json!({"role": "user", "content": content}));
+        r.phase("read", 0.0, 0.0);
+        let limit = task.params.get("maxTokens").and_then(Value::as_u64).unwrap_or(match task.job.quality.as_str() {
+            "draft" => 400,
+            "maximum" => 3000,
+            _ => 1200,
+        });
+        let think = task.params.get("think").and_then(Value::as_bool).unwrap_or(false);
+        let body = json!({"messages": turns, "stream": true, "max_tokens": limit, "temperature": 0.7, "top_p": 0.9, "seed": task.job.seed, "chat_template_kwargs": {"enable_thinking": think}});
+        let res = tokio::select! {
+            x = core.http.post(self.url("v1/chat/completions")).json(&body).send() => x?,
+            _ = r.cancel.cancelled() => return Err(Trouble::Stopped),
+        };
+        if !res.status().is_success() {
+            let why = res.text().await.unwrap_or_default();
+            return Err(if is_memory(&why) { Trouble::Memory } else { Trouble::Input(why.chars().take(300).collect()) });
+        }
+        let (mut stream, mut pending, mut text, mut words) = (res.bytes_stream(), Vec::new(), String::new(), 0.0);
+        loop {
+            let part = tokio::select! {
+                p = stream.next() => p,
+                _ = r.cancel.cancelled() => return Err(Trouble::Stopped), // closing the connection stops the writing
+            };
+            let Some(part) = part else { break };
+            pending.extend_from_slice(&part.map_err(|_| anyhow!("The language engine stopped. {}", tail(core, "llama")))?);
+            while let Some(end) = pending.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = pending.drain(..=end).collect();
+                let line = String::from_utf8_lossy(&line);
+                let Some(v) = line.trim().strip_prefix("data: ").and_then(|s| serde_json::from_str::<Value>(s).ok()) else { continue };
+                if let Some(t) = v["choices"][0]["delta"]["content"].as_str().filter(|t| !t.is_empty()) {
+                    text += t;
+                    words += t.matches(' ').count() as f64;
+                    r.phase("generate", words, 0.0);
+                    r.write(t);
+                }
+            }
+        }
+        Ok(Outcome::Text { text: text.trim().into(), output: None })
+    }
+
+    /// One short answer, with no waiting jobs involved.
+    pub async fn ask(&self, core: &Core, system: &str, text: &str) -> Result<String> {
+        let body = json!({"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "temperature": 0.0, "max_tokens": 60 + text.len() / 2, "chat_template_kwargs": {"enable_thinking": false}});
+        let v: Value = core.http.post(self.url("v1/chat/completions")).json(&body).timeout(Duration::from_secs(20)).send().await?.error_for_status()?.json().await?;
+        Ok(v["choices"][0]["message"]["content"].as_str().unwrap_or_default().trim().to_string())
+    }
+}

@@ -1,0 +1,545 @@
+[
+ {
+  "id": "image.generate",
+  "kind": "image",
+  "label": "Make an image",
+  "hint": "A reading room in morning light",
+  "vramMb": 7300,
+  "does": "Makes a picture from words.",
+  "ways": [
+   {
+    "model": "z-image-turbo",
+    "engine": "comfy",
+    "workflow": "image.generate@z-image-turbo",
+    "settings": {
+     "draft": {
+      "steps": 5,
+      "pixels": 589824
+     },
+     "quality": {
+      "steps": 8,
+      "pixels": 1048576
+     },
+     "maximum": {
+      "steps": 10,
+      "pixels": 1638400
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 5000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 10500,
+      "label": "Weaving the image",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 1600,
+      "label": "Finishing",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 400,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ],
+  "needs": null
+ },
+ {
+  "id": "image.cutout",
+  "kind": "image",
+  "label": "Remove background",
+  "hint": "Keep only the subject",
+  "needs": "image",
+  "vramMb": 5000,
+  "does": "Cuts out the main subject and makes the background transparent.",
+  "ways": [
+   {
+    "model": "birefnet-v2",
+    "engine": "comfy",
+    "workflow": "image.cutout@birefnet-v2",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 900,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 2600,
+      "label": "Finding the subject",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 600,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "video.generate",
+  "kind": "video",
+  "label": "Make a video",
+  "hint": "Slow waves at sunrise",
+  "vramMb": 7300,
+  "does": "Makes a short silent clip from words.",
+  "ways": [
+   {
+    "model": "wan-2.2-5b",
+    "engine": "comfy",
+    "workflow": "video.generate@wan-2.2-5b",
+    "settings": {
+     "draft": {
+      "frames": 33,
+      "steps": 12
+     },
+     "quality": {
+      "frames": 49,
+      "steps": 20
+     },
+     "maximum": {
+      "frames": 81,
+      "steps": 30
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 8300,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 222000,
+      "label": "Weaving frames",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 69000,
+      "label": "Turning it into frames",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 1300,
+      "label": "Encoding the video",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ],
+  "needs": null
+ },
+ {
+  "id": "video.animate",
+  "kind": "video",
+  "label": "Animate a picture",
+  "hint": "The curtain moves in the wind",
+  "needs": "image",
+  "vramMb": 7300,
+  "does": "Brings a still picture to life.",
+  "ways": [
+   {
+    "model": "wan-2.2-5b",
+    "engine": "comfy",
+    "workflow": "video.animate@wan-2.2-5b",
+    "settings": {
+     "draft": {
+      "frames": 33,
+      "steps": 12
+     },
+     "quality": {
+      "frames": 49,
+      "steps": 20
+     },
+     "maximum": {
+      "frames": 81,
+      "steps": 30
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 8300,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 222000,
+      "label": "Weaving frames",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 69000,
+      "label": "Turning it into frames",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 1300,
+      "label": "Encoding the video",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "video.interpolate",
+  "kind": "video",
+  "label": "Smooth motion",
+  "hint": "Twice the frames",
+  "needs": "video",
+  "vramMb": 5600,
+  "does": "Doubles the frames of a clip for smoother motion.",
+  "ways": [
+   {
+    "model": "rife",
+    "engine": "comfy",
+    "workflow": "video.interpolate@rife",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 600,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 1800,
+      "label": "Adding frames",
+      "bar": "exact",
+      "unit": "frames"
+     },
+     {
+      "id": "save",
+      "ms": 1700,
+      "label": "Encoding the video",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio.speak",
+  "kind": "audio",
+  "label": "Speak text",
+  "hint": "Read this aloud",
+  "vramMb": 5200,
+  "does": "Reads text aloud in a natural voice.",
+  "ways": [
+   {
+    "model": "qwen3-tts-custom",
+    "engine": "voice",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 14000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 12000,
+      "label": "Speaking",
+      "bar": "estimated",
+      "unit": "seconds"
+     },
+     {
+      "id": "save",
+      "ms": 300,
+      "label": "Saving",
+      "bar": "exact"
+     }
+    ]
+   },
+   {
+    "model": "kokoro",
+    "engine": "voice",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 6000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 2000,
+      "label": "Speaking",
+      "bar": "estimated",
+      "unit": "seconds"
+     },
+     {
+      "id": "save",
+      "ms": 200,
+      "label": "Saving",
+      "bar": "exact"
+     }
+    ]
+   }
+  ],
+  "needs": null
+ },
+ {
+  "id": "audio.transcribe",
+  "kind": "audio",
+  "label": "Write down speech",
+  "hint": "What is said in this recording",
+  "needs": "audio",
+  "vramMb": 3400,
+  "does": "Turns a recording into text with times.",
+  "ways": [
+   {
+    "model": "whisper-large-v3",
+    "engine": "voice",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 8000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 6000,
+      "label": "Writing it down",
+      "bar": "exact",
+      "unit": "seconds"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "audio.effects",
+  "kind": "audio",
+  "label": "Make a sound",
+  "hint": "Rain on a tin roof",
+  "vramMb": 3100,
+  "does": "Makes a sound effect or ambience from words.",
+  "ways": [
+   {
+    "model": "stable-audio-3-sfx",
+    "engine": "comfy",
+    "workflow": "audio.effects@stable-audio-3-sfx",
+    "settings": {
+     "draft": {
+      "seconds": 5
+     },
+     "quality": {
+      "seconds": 8
+     },
+     "maximum": {
+      "seconds": 12
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 6000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 1200,
+      "label": "Shaping the sound",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "decode",
+      "ms": 1500,
+      "label": "Finishing",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 400,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ],
+  "needs": null
+ },
+ {
+  "id": "3d.create",
+  "kind": "3d",
+  "label": "Make it 3D",
+  "hint": "A model of this chair",
+  "needs": "image",
+  "vramMb": 7900,
+  "does": "Turns a picture of one object into a textured 3D model.",
+  "ways": [
+   {
+    "model": "trellis-2",
+    "engine": "comfy",
+    "workflow": "3d.create@trellis-2",
+    "settings": {
+     "draft": {
+      "triangles": 60000,
+      "texture": 1024
+     },
+     "quality": {},
+     "maximum": {
+      "_workflow": "3d.create@trellis-2.maximum"
+     }
+    },
+    "phases": [
+     {
+      "id": "load",
+      "ms": 5300,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "points",
+      "ms": 13200,
+      "label": "Finding the shape",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "surface",
+      "ms": 65000,
+      "label": "Winding the surface",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "material",
+      "ms": 39000,
+      "label": "Adding materials",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "bake",
+      "ms": 19000,
+      "label": "Baking textures",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 1400,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ],
+    "maximumPhases": [
+     {
+      "id": "load",
+      "ms": 5300,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "points",
+      "ms": 13200,
+      "label": "Finding the shape",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "surface",
+      "ms": 630000,
+      "label": "Winding the surface",
+      "bar": "exact",
+      "unit": "steps",
+      "passes": [
+       0.1,
+       0.9
+      ]
+     },
+     {
+      "id": "material",
+      "ms": 389000,
+      "label": "Adding materials",
+      "bar": "exact",
+      "unit": "steps"
+     },
+     {
+      "id": "bake",
+      "ms": 30000,
+      "label": "Baking textures",
+      "bar": "estimated"
+     },
+     {
+      "id": "save",
+      "ms": 2100,
+      "label": "Saving",
+      "bar": "estimated"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "language.chat",
+  "kind": "language",
+  "label": "Ask or write",
+  "hint": "Help me describe a scene",
+  "vramMb": 4600,
+  "does": "Answers questions and writes text. It can also look at a picture.",
+  "ways": [
+   {
+    "model": "qwen3.5-4b",
+    "engine": "llama",
+    "settings": {},
+    "phases": [
+     {
+      "id": "load",
+      "ms": 5000,
+      "label": "Loading into memory",
+      "bar": "estimated"
+     },
+     {
+      "id": "read",
+      "ms": 400,
+      "label": "Reading",
+      "bar": "estimated"
+     },
+     {
+      "id": "generate",
+      "ms": 9000,
+      "label": "Writing",
+      "bar": "staged",
+      "unit": "words"
+     }
+    ]
+   }
+  ],
+  "needs": null
+ }
+]

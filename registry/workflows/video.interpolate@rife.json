@@ -1,0 +1,104 @@
+{
+ "id": "video.interpolate@rife",
+ "engine": "comfy",
+ "model": "rife",
+ "params": {
+  "video": "",
+  "times": 2,
+  "fps": 48
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "video",
+    "parts",
+    "model"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Adding frames",
+   "unit": "frames",
+   "nodes": [
+    "more"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Encoding the video",
+   "nodes": [
+    "join",
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "video"
+ },
+ "graph": {
+  "video": {
+   "class_type": "LoadVideo",
+   "inputs": {
+    "file": "$video"
+   }
+  },
+  "parts": {
+   "class_type": "GetVideoComponents",
+   "inputs": {
+    "video": [
+     "video",
+     0
+    ]
+   }
+  },
+  "model": {
+   "class_type": "FrameInterpolationModelLoader",
+   "inputs": {
+    "model_name": "rife_v4.26_heavy.safetensors"
+   }
+  },
+  "more": {
+   "class_type": "FrameInterpolate",
+   "inputs": {
+    "interp_model": [
+     "model",
+     0
+    ],
+    "images": [
+     "parts",
+     0
+    ],
+    "multiplier": "$times"
+   }
+  },
+  "join": {
+   "class_type": "CreateVideo",
+   "inputs": {
+    "images": [
+     "more",
+     0
+    ],
+    "audio": [
+     "parts",
+     1
+    ],
+    "fps": "$fps"
+   }
+  },
+  "save": {
+   "class_type": "SaveVideo",
+   "inputs": {
+    "video": [
+     "join",
+     0
+    ],
+    "filename_prefix": "$job",
+    "format": "mp4",
+    "codec": "h264"
+   }
+  }
+ }
+}

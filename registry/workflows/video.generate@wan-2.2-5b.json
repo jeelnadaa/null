@@ -1,0 +1,186 @@
+{
+ "id": "video.generate@wan-2.2-5b",
+ "engine": "comfy",
+ "model": "wan-2.2-5b",
+ "params": {
+  "prompt": "",
+  "negative": "blurry, static, worst quality, low quality, jpeg artifacts, subtitles, watermark, text, overexposed, deformed, extra fingers, bad hands, messy background",
+  "seed": 1,
+  "width": 832,
+  "height": 480,
+  "frames": 81,
+  "steps": 20
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "clip",
+    "text",
+    "neg",
+    "vae",
+    "latent",
+    "unet"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Weaving frames",
+   "unit": "steps",
+   "nodes": [
+    "sample"
+   ]
+  },
+  {
+   "id": "decode",
+   "label": "Turning it into frames",
+   "nodes": [
+    "decode"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Encoding the video",
+   "nodes": [
+    "video",
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "video"
+ },
+ "graph": {
+  "clip": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "umt5_xxl_int8_convrot.safetensors",
+    "type": "wan",
+    "device": "default"
+   }
+  },
+  "text": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": "$prompt"
+   }
+  },
+  "neg": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": "$negative"
+   }
+  },
+  "vae": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "wan2.2_vae.safetensors"
+   }
+  },
+  "latent": {
+   "class_type": "Wan22ImageToVideoLatent",
+   "inputs": {
+    "vae": [
+     "vae",
+     0
+    ],
+    "width": "$width",
+    "height": "$height",
+    "length": "$frames",
+    "batch_size": 1
+   }
+  },
+  "unet": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "Wan2.2-TI2V-5B-Q8_0.gguf"
+   }
+  },
+  "shift": {
+   "class_type": "ModelSamplingSD3",
+   "inputs": {
+    "model": [
+     "unet",
+     0
+    ],
+    "shift": 8
+   }
+  },
+  "sample": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "shift",
+     0
+    ],
+    "positive": [
+     "text",
+     0
+    ],
+    "negative": [
+     "neg",
+     0
+    ],
+    "latent_image": [
+     "latent",
+     0
+    ],
+    "seed": "$seed",
+    "steps": "$steps",
+    "cfg": 5,
+    "sampler_name": "uni_pc",
+    "scheduler": "simple",
+    "denoise": 1
+   }
+  },
+  "decode": {
+   "class_type": "VAEDecodeTiled",
+   "inputs": {
+    "samples": [
+     "sample",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ],
+    "tile_size": 256,
+    "overlap": 64,
+    "temporal_size": 32,
+    "temporal_overlap": 8
+   }
+  },
+  "video": {
+   "class_type": "CreateVideo",
+   "inputs": {
+    "images": [
+     "decode",
+     0
+    ],
+    "fps": 24
+   }
+  },
+  "save": {
+   "class_type": "SaveVideo",
+   "inputs": {
+    "video": [
+     "video",
+     0
+    ],
+    "filename_prefix": "$job",
+    "format": "mp4",
+    "codec": "h264"
+   }
+  }
+ }
+}

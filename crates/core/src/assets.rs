@@ -1,0 +1,311 @@
+//! The library. Files are named by their content, so the same file is stored once and can never be overwritten.
+use crate::{Core, engines::install, types::Asset, util};
+use anyhow::{Context, Result, anyhow, bail};
+use image::{DynamicImage, ImageReader};
+use rusqlite::params;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{Cursor, Read},
+    path::{Path, PathBuf},
+};
+
+/// How long deleted things stay in the bin.
+const BIN: i64 = 30 * 24 * 3600 * 1000;
+
+/// A finished file, before it is in the library.
+pub struct Made {
+    pub path: PathBuf,
+    pub kind: String,
+    pub meta: Value,
+    pub text: Option<String>,
+}
+
+const TYPES: &[(&str, &str, &str)] = &[
+    ("png", "image", "image/png"),
+    ("jpg", "image", "image/jpeg"),
+    ("jpeg", "image", "image/jpeg"),
+    ("webp", "image", "image/webp"),
+    ("mp4", "video", "video/mp4"),
+    ("webm", "video", "video/webm"),
+    ("mov", "video", "video/quicktime"),
+    ("mkv", "video", "video/x-matroska"),
+    ("mp3", "audio", "audio/mpeg"),
+    ("wav", "audio", "audio/wav"),
+    ("flac", "audio", "audio/flac"),
+    ("ogg", "audio", "audio/ogg"),
+    ("opus", "audio", "audio/ogg"),
+    ("m4a", "audio", "audio/mp4"),
+    ("glb", "3d", "model/gltf-binary"),
+];
+/// Kind and content type from a file name, for files null can work with.
+pub fn type_of(name: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    let ext = Path::new(name).extension()?.to_str()?.to_lowercase();
+    TYPES.iter().find(|t| t.0 == ext).copied()
+}
+
+fn open_image(path: &Path) -> Result<DynamicImage> {
+    let mut r = ImageReader::open(path)?.with_guessed_format()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16384);
+    limits.max_image_height = Some(16384);
+    r.limits(limits);
+    Ok(r.decode()?)
+}
+/// A JPEG no larger than this on its longest side.
+pub fn shrink(path: &Path, side: u32) -> Result<Vec<u8>> {
+    let mut out = Cursor::new(vec![]);
+    open_image(path)?.thumbnail(side, side).to_rgb8().write_to(&mut out, image::ImageFormat::Jpeg)?;
+    Ok(out.into_inner())
+}
+
+struct Look {
+    thumb: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    seconds: Option<f64>,
+    peaks: Option<Vec<f32>>,
+}
+
+impl Core {
+    pub fn asset_path(&self, a: &Asset) -> PathBuf {
+        self.paths.assets().join(&a.file)
+    }
+    pub fn asset(&self, id: &str) -> Result<Option<Asset>> {
+        Ok(self.db.query::<Asset>("SELECT data FROM assets WHERE id = ?1", [id])?.pop())
+    }
+    /// Everything that is not in the bin, newest first.
+    pub fn library(&self) -> Result<Vec<Asset>> {
+        self.db.query("SELECT data FROM assets WHERE deleted IS NULL ORDER BY at DESC", [])
+    }
+    pub fn bin(&self) -> Result<Vec<Asset>> {
+        self.db.query("SELECT data FROM assets WHERE deleted IS NOT NULL ORDER BY deleted DESC", [])
+    }
+    pub fn save_asset(&self, a: &Asset) -> Result<()> {
+        let data = serde_json::to_string(a)?;
+        let sql =
+            "INSERT INTO assets(id, at, project, hash, deleted, data) VALUES(?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(id) DO UPDATE SET project = ?3, deleted = ?5, data = ?6";
+        self.db.with(|c| c.execute(sql, params![a.id, a.created_at, a.project, a.file, a.deleted_at, data]))?;
+        self.emit("asset", json!(a));
+        Ok(())
+    }
+
+    /// Takes a file into the library. `info` carries everything but what the file itself tells.
+    pub async fn keep(&self, made: Made, info: Asset) -> Result<Asset> {
+        let name = made.path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+        let (ext, kind, mime) = type_of(&name).ok_or_else(|| anyhow!("{name} is not a file type that null works with."))?;
+        let path = made.path.clone();
+        let (hash, bytes) = tokio::task::spawn_blocking(move || hash_of(&path)).await??;
+        let file = format!("{hash}.{ext}");
+        let to = self.paths.assets().join(&file);
+        if !to.exists() && std::fs::rename(&made.path, &to).is_err() {
+            // another drive: copy under a temporary name first, so a half-written file never gets the real one
+            let part = to.with_extension("part");
+            std::fs::copy(&made.path, &part).with_context(|| format!("could not store {name}"))?;
+            std::fs::rename(&part, &to)?;
+        }
+        let _ = std::fs::remove_file(&made.path);
+        let look = self.look(&to, kind, &hash, &made.meta).await.unwrap_or_else(|e| {
+            tracing::warn!("no picture for {name}: {e:#}");
+            Look { thumb: None, width: None, height: None, seconds: None, peaks: None }
+        });
+        let a = Asset {
+            id: util::id("a"),
+            kind: kind.into(),
+            file,
+            mime: mime.into(),
+            bytes,
+            thumb: look.thumb,
+            width: look.width,
+            height: look.height,
+            seconds: look.seconds,
+            peaks: look.peaks,
+            text: made.text,
+            created_at: util::now(),
+            ..info
+        };
+        self.save_asset(&a)?;
+        Ok(a)
+    }
+
+    /// Brings in a file that the person or an agent chose. The original is left alone.
+    pub async fn import(&self, path: &Path, name: &str, project: &str, agent: Option<String>) -> Result<Asset> {
+        let (ext, ..) = type_of(name).ok_or_else(|| anyhow!("null cannot work with {name}. It takes pictures, videos, sound and GLB models."))?;
+        let copy = self.paths.work().join(format!("{}.{ext}", util::id("in")));
+        tokio::fs::copy(path, &copy).await.with_context(|| format!("Could not read {name}"))?;
+        self.import_copy(copy, name, project, agent).await
+    }
+    /// The same, for a copy that null may move.
+    pub async fn import_copy(&self, copy: PathBuf, name: &str, project: &str, agent: Option<String>) -> Result<Asset> {
+        if type_of(name).is_some_and(|t| t.1 == "image") {
+            let p = copy.clone();
+            if tokio::task::spawn_blocking(move || open_image(&p).is_err()).await? {
+                let _ = std::fs::remove_file(&copy);
+                bail!("{name} could not be opened as a picture.");
+            }
+        }
+        let title = Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name).to_string();
+        let info = Asset {
+            name: title,
+            project: project.into(),
+            agent,
+            model: "Your file".into(),
+            licence: "open".into(),
+            how: Some("Imported".into()),
+            tags: vec!["imported".into()],
+            ..Default::default()
+        };
+        let made = Made { path: copy, kind: String::new(), meta: Value::Null, text: None };
+        self.keep(made, info).await
+    }
+
+    /// Size, length, a small picture and a waveform.
+    async fn look(&self, path: &Path, kind: &str, hash: &str, meta: &Value) -> Result<Look> {
+        let mut l = Look { thumb: None, width: None, height: None, seconds: meta["duration"].as_f64().or(meta["seconds"].as_f64()), peaks: None };
+        let thumbs = self.paths.thumbs();
+        if kind == "image" {
+            let (p, name, clear) = (path.to_path_buf(), hash.to_string(), thumbs.clone());
+            let (w, h, file) = tokio::task::spawn_blocking(move || -> Result<_> {
+                let img = open_image(&p)?;
+                // pictures with see-through parts stay PNG
+                let ext = if img.color().has_alpha() { "png" } else { "jpg" };
+                let (file, small) = (format!("{name}.{ext}"), img.thumbnail(640, 640));
+                if ext == "png" {
+                    small.save(clear.join(&file))?
+                } else {
+                    small.to_rgb8().save(clear.join(&file))?
+                }
+                Ok((img.width(), img.height(), file))
+            })
+            .await??;
+            return Ok(Look { thumb: Some(file), width: Some(w), height: Some(h), ..l });
+        }
+        if kind == "3d" {
+            return Ok(l); // the window draws it
+        }
+        let ffmpeg = install::ffmpeg(&self.paths.engines()).ok_or_else(|| anyhow!("ffmpeg is not installed"))?;
+        let probe = util::command(&ffmpeg).args(["-hide_banner", "-i"]).arg(path).output().await?;
+        let said = String::from_utf8_lossy(&probe.stderr).into_owned();
+        l.seconds = l.seconds.or_else(|| length(&said));
+        if kind == "video" {
+            if let Some((w, h)) = size(&said) {
+                (l.width, l.height) = (Some(w), Some(h));
+            }
+            let file = format!("{hash}.jpg");
+            let out = util::command(&ffmpeg)
+                .args(["-v", "error", "-y", "-i"])
+                .arg(path)
+                .args(["-frames:v", "1", "-vf", "scale='min(640,iw)':-2"])
+                .arg(thumbs.join(&file))
+                .output()
+                .await?;
+            l.thumb = out.status.success().then_some(file);
+        } else {
+            let out = util::command(&ffmpeg).args(["-v", "error", "-i"]).arg(path).args(["-ac", "1", "-ar", "4000", "-f", "s16le", "-"]).output().await?;
+            l.peaks = Some(peaks(&out.stdout, 180));
+        }
+        Ok(l)
+    }
+
+    pub fn remove_asset(&self, id: &str) -> Result<()> {
+        let mut a = self.asset(id)?.ok_or_else(|| anyhow!("That item is not in the library."))?;
+        a.deleted_at = Some(util::now());
+        self.save_asset(&a)
+    }
+    pub fn restore_asset(&self, id: &str) -> Result<()> {
+        let mut a = self.asset(id)?.ok_or_else(|| anyhow!("That item is no longer in the bin."))?;
+        a.deleted_at = None;
+        self.save_asset(&a)
+    }
+    /// Empties what has been in the bin for 30 days, or all of it when asked.
+    pub fn empty_bin(&self, all: bool) -> Result<usize> {
+        let limit = if all { i64::MAX } else { util::now() - BIN };
+        let old: Vec<Asset> = self.db.query("SELECT data FROM assets WHERE deleted IS NOT NULL AND deleted < ?1", [limit])?;
+        for a in &old {
+            self.db.with(|c| c.execute("DELETE FROM assets WHERE id = ?1", [&a.id]))?;
+            let users: i64 = self.db.with(|c| c.query_row("SELECT count(*) FROM assets WHERE hash = ?1", [&a.file], |r| r.get(0)))?;
+            if users == 0 {
+                let _ = std::fs::remove_file(self.asset_path(a));
+                if let Some(t) = &a.thumb {
+                    let _ = std::fs::remove_file(self.paths.thumbs().join(t));
+                }
+            }
+            self.emit("gone", json!({"id": a.id}));
+        }
+        Ok(old.len())
+    }
+
+    /// Saves a copy in a folder. Never replaces a file that is already there.
+    pub fn export(&self, id: &str, folder: &Path) -> Result<PathBuf> {
+        let a = self.asset(id)?.ok_or_else(|| anyhow!("That item is not in the library."))?;
+        if !folder.is_dir() {
+            bail!("The folder {} does not exist.", folder.display());
+        }
+        let ext = a.file.rsplit('.').next().unwrap_or("bin");
+        let clean: String = a.name.chars().map(|c| if c.is_alphanumeric() || " -_,.".contains(c) { c } else { '-' }).take(80).collect();
+        let name = Some(clean.trim().trim_matches('.')).filter(|s| !s.is_empty()).unwrap_or("null").to_string();
+        let free = (1..10_000).map(|n| folder.join(if n == 1 { format!("{name}.{ext}") } else { format!("{name} ({n}).{ext}") })).find(|p| !p.exists());
+        let to = free.ok_or_else(|| anyhow!("There are too many files with that name."))?;
+        std::fs::copy(self.asset_path(&a), &to)?;
+        Ok(to)
+    }
+}
+
+fn hash_of(path: &Path) -> Result<(String, u64)> {
+    let (mut f, mut h, mut buf, mut n) = (std::fs::File::open(path)?, Sha256::new(), vec![0u8; 1 << 20], 0);
+    loop {
+        match f.read(&mut buf)? {
+            0 => break,
+            k => {
+                h.update(&buf[..k]);
+                n += k as u64;
+            }
+        }
+    }
+    Ok((h.finalize().iter().take(16).map(|b| format!("{b:02x}")).collect(), n))
+}
+fn length(said: &str) -> Option<f64> {
+    let t = said.split("Duration: ").nth(1)?.split(',').next()?;
+    t.split(':').try_fold(0.0, |sum, x| Some(sum * 60.0 + x.trim().parse::<f64>().ok()?))
+}
+fn size(said: &str) -> Option<(u32, u32)> {
+    let line = said.lines().find(|l| l.contains("Video:"))?;
+    line.split([' ', ',']).find_map(|w| {
+        let (a, b) = w.split_once('x')?;
+        Some((a.parse().ok().filter(|n| *n > 15)?, b.parse().ok()?))
+    })
+}
+/// The loudest moment in each slice, scaled so quiet recordings are still visible.
+fn peaks(pcm: &[u8], n: usize) -> Vec<f32> {
+    let loud: Vec<f32> = pcm.chunks_exact(2).map(|b| f32::from(i16::from_le_bytes([b[0], b[1]])).abs() / 32768.0).collect();
+    if loud.is_empty() {
+        return vec![0.05; n];
+    }
+    let slices: Vec<f32> =
+        (0..n).map(|i| loud[i * loud.len() / n..((i + 1) * loud.len() / n).max(i * loud.len() / n + 1).min(loud.len())].iter().copied().fold(0.0, f32::max)).collect();
+    let top = slices.iter().copied().fold(0.02, f32::max);
+    slices.iter().map(|v| ((v / top).clamp(0.04, 1.0) * 1000.0).round() / 1000.0).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reads_what_ffmpeg_says() {
+        let s = "  Duration: 00:01:02.50, start: 0.0\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709), 832x480, 24 fps";
+        assert_eq!((length(s), size(s)), (Some(62.5), Some((832, 480))));
+    }
+    #[test]
+    fn a_waveform_fits_any_length() {
+        for n in [0, 1, 50, 4000] {
+            let pcm: Vec<u8> = (0..n).flat_map(|i: i32| ((i * 37 % 9000) as i16).to_le_bytes()).collect();
+            let p = peaks(&pcm, 180);
+            assert!(p.len() == 180 && p.iter().all(|v| (0.0..=1.0).contains(v)));
+        }
+    }
+    #[test]
+    fn knows_its_file_types() {
+        assert_eq!(type_of("Chair.GLB").map(|t| t.1), Some("3d"));
+        assert!(type_of("virus.exe").is_none() && type_of("noext").is_none());
+    }
+}
