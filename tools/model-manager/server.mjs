@@ -2,7 +2,7 @@
 // Downloads only what is asked for, resumes after interruptions, checks every file, deletes safely.
 import { createServer } from 'node:http';
 import https from 'node:https';
-import { createReadStream, createWriteStream, existsSync, readFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -10,6 +10,13 @@ import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+
+// null has its own Models screen and uses the same files, so only one of the two may run
+const notes = join(homedir(), '.null');
+for (const f of existsSync(notes) ? readdirSync(notes).filter((x) => x.startsWith('running-')) : []) {
+  const { port } = JSON.parse(readFileSync(join(notes, f), 'utf8'));
+  if (await fetch(`http://127.0.0.1:${port}/v1/system`).then((r) => r.status === 401, () => false)) { console.log('null is running. Use its Models screen instead.'); process.exit(0); }
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '../..');
