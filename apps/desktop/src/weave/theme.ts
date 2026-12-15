@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { dyesOf, isDark, motionOf, reducedMotion, systemDark, usePrefs } from '../engine/prefs';
-import { clothRenderer } from './clothgl';
+import { rememberDraft } from './clothgl';
 import { applyTiles } from './tiles';
 
 export const GROUND = { light: { ink: '#16181a', ground: '#e9eaea' }, dark: { ink: '#eceded', ground: '#131415' } };
@@ -20,5 +20,5 @@ export function useApplyLook() {
     r.dataset.theme = t.dark ? 'dark' : 'light'; r.dataset.density = p.density; r.dataset.motion = t.motion; r.dataset.contrast = p.contrast ? 'more' : 'normal';
     s.setProperty('--text', String(p.text / 100)); ['image', 'video', 'audio', 'd3', 'language'].forEach((k, i) => s.setProperty(`--${k}`, t.dyes[i]!));
   });
-  useEffect(() => { applyTiles(t.draft, t.dyes, t.ink, t.ground); clothRenderer().setDraft(t.draft); }, [t.key]);
+  useEffect(() => { applyTiles(t.draft, t.dyes, t.ink, t.ground); rememberDraft(t.draft); }, [t.key]);
 }

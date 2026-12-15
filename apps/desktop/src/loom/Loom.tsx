@@ -4,7 +4,8 @@ import { usePrefs } from '../engine/prefs';
 import { cue } from '../engine/sound';
 import { preview, useLab } from '../engine/store';
 import type { Asset, Job } from '../engine/types';
-import { loadImage } from '../weave/Cloth';
+import { report } from '../weave/clothgl';
+import { Cloth, loadImage } from '../weave/Cloth';
 import { useTheme } from '../weave/theme';
 import { LoomScene, type LoomState } from './scene';
 
@@ -26,7 +27,9 @@ function stateOf(job: Job | undefined, shown: Asset | undefined, playing: boolea
 export function Loom({ job, shown, playing = false, picture }: { job?: Job; shown?: Asset; playing?: boolean; picture?: string }) {
   const ref = useRef<HTMLCanvasElement>(null), scene = useRef<LoomScene | null>(null), t = useTheme(), ambient = usePrefs((p) => p.ambient), [failed, setFailed] = useState(false);
   useEffect(() => {
-    const c = ref.current!; let s: LoomScene; try { s = new LoomScene(c); } catch { setFailed(true); return; }
+    const c = ref.current!; let s: LoomScene; try { s = new LoomScene(c); } catch { setFailed(true); report('The loom has no 3D surface, so it shows flat cloth.'); return; }
+    // the system may take the surface away: then the loom becomes flat cloth, which needs none
+    c.addEventListener('webglcontextlost', () => { setFailed(true); report('The loom lost its 3D surface and shows flat cloth.'); }, { once: true });
     scene.current = s; if (import.meta.env.DEV) (window as unknown as { __loom: LoomScene }).__loom = s;
     let last = 0; s.onPluck = () => { const now = performance.now(); if (usePrefs.getState().sound && now - last > 70) { last = now; cue.pluck((['image', 'video', 'audio', '3d', 'language'] as const)[Math.floor(Math.random() * 5)]!, 0.035); } };
     const ro = new ResizeObserver(([e]) => s.resize(e!.contentRect.width, e!.contentRect.height)); ro.observe(c.parentElement!);
@@ -40,5 +43,5 @@ export function Loom({ job, shown, playing = false, picture }: { job?: Job; show
   useEffect(() => { scene.current?.set(stateOf(job, shown, playing)); }, [key, playing]);
   const move = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); scene.current?.pointer(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2, true); };
   const what = job ? `${capability(job.capability)?.label} with ${modelById(job.modelId)?.name}, shown on the loom` : shown ? `${shown.name}, shown on the loom` : 'The loom is at rest';
-  return <div className="loom" onPointerMove={move} onPointerLeave={() => scene.current?.pointer(0, 0, false)}>{failed ? <p className="soft">3D is not available on this display. Progress is shown below.</p> : <canvas ref={ref} role="img" aria-label={what} />}</div>;
+  return <div className="loom" onPointerMove={move} onPointerLeave={() => scene.current?.pointer(0, 0, false)}>{failed ? <Cloth job={job} kind={job?.kind ?? shown?.kind ?? 'image'} src={src} threads={110} /> : <canvas ref={ref} role="img" aria-label={what} />}</div>;
 }

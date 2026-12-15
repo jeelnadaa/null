@@ -1,4 +1,5 @@
 import { drawdown, REPEAT, type Draft } from './draft';
+import { call, linked } from '../engine/link';
 
 /** One small WebGL context draws every piece of cloth in the interface and copies it into 2D canvases.
  *  Browsers limit how many WebGL contexts can exist, and this keeps GPU memory use tiny. */
@@ -91,12 +92,16 @@ class ClothRenderer {
   private white!: WebGLTexture;
   private draftTex!: WebGLTexture;
   readonly ok: boolean;
+  /** when the surface was taken away, and not given back yet */
+  lostAt = 0;
+  private draft: boolean[] = [];
 
   constructor() {
     this.gl = this.c.getContext('webgl2', { premultipliedAlpha: true, alpha: true, antialias: false, powerPreference: 'low-power' });
     this.ok = Boolean(this.gl) && this.setup();
-    this.c.addEventListener('webglcontextrestored', () => this.setup());
-    this.c.addEventListener('webglcontextlost', (e) => e.preventDefault());
+    this.c.addEventListener('webglcontextrestored', () => { this.lostAt = 0; this.setup(); report('The cloth got its 3D surface back.'); });
+    this.c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostAt = performance.now(); report('The cloth lost its 3D surface.'); });
+    if (!this.ok) report('The cloth has no 3D surface, so it weaves without one.');
   }
 
   private setup(): boolean {
@@ -121,7 +126,8 @@ class ClothRenderer {
   }
 
   setDraft(d: Draft) {
-    if (!this.ok) return;
+    this.draft = drawdown(d);
+    if (!this.ok || this.gl!.isContextLost()) return;
     const gl = this.gl!, g = drawdown(d), px = new Uint8Array(REPEAT * REPEAT * 4);
     g.forEach((v, i) => px.fill(v ? 255 : 0, i * 4, i * 4 + 4));
     gl.bindTexture(gl.TEXTURE_2D, this.draftTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, REPEAT, REPEAT, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -143,7 +149,7 @@ class ClothRenderer {
   draw(target: HTMLCanvasElement, o: ClothOptions) {
     const ctx = target.getContext('2d'); if (!ctx) return;
     const w = target.width, h = target.height; if (!w || !h) return;
-    if (!this.ok || this.gl!.isContextLost()) { if (o.image) ctx.drawImage(o.image as CanvasImageSource, 0, 0, w, h); return; }
+    if (!this.ok || this.gl!.isContextLost()) { weaveFlat(ctx, w, h, o, this.draft); return; }
     const gl = this.gl!, u = this.u;
     if (this.c.width < w || this.c.height < h) { this.c.width = Math.max(this.c.width, w); this.c.height = Math.max(this.c.height, h); }
     gl.viewport(0, 0, w, h); gl.scissor(0, 0, w, h); gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(this.prog);
@@ -163,5 +169,56 @@ class ClothRenderer {
   }
 }
 
-let instance: ClothRenderer | undefined;
-export const clothRenderer = () => (instance ??= new ClothRenderer());
+let instance: ClothRenderer | undefined, tries = 0, draft: Draft | undefined;
+/** The renderer. If its surface was taken away and not given back, a new one is made, three times at most. */
+export const clothRenderer = (): ClothRenderer => {
+  if (instance?.lostAt && performance.now() - instance.lostAt > 1500 && tries < 3) {
+    tries++; instance = new ClothRenderer(); if (draft) instance.setDraft(draft);
+    report(instance.ok ? 'The cloth made a new 3D surface.' : 'No new 3D surface was given, so the cloth weaves without one.');
+  }
+  instance ??= new ClothRenderer();
+  return instance;
+};
+/** Remembers the weave, so a new renderer starts with it. */
+export const rememberDraft = (d: Draft) => { draft = d; clothRenderer().setDraft(d); };
+
+let said = 0;
+/** Tells null's log, where a problem can be found later. */
+export function report(text: string) {
+  if (++said > 40) return;
+  console.warn(text);
+  void linked.then(() => call('POST', 'log', { text })).catch(() => {});
+}
+
+/** The same cloth without a 3D surface, on an ordinary canvas. Slower, so it uses fewer threads, but it still weaves. */
+const sampler = document.createElement('canvas'), pix = sampler.getContext('2d', { willReadFrequently: true })!;
+function weaveFlat(ctx: CanvasRenderingContext2D, w: number, h: number, o: ClothOptions, draft: boolean[]) {
+  ctx.clearRect(0, 0, w, h);
+  const css = (c: number[], a = 1) => `rgba(${Math.round(c[0]! * 255)},${Math.round(c[1]! * 255)},${Math.round(c[2]! * 255)},${a})`;
+  const front = Math.max(0, Math.min(1, o.front ?? 1)) * h, aspect = w / h;
+  const img = o.image as CanvasImageSource | null | undefined;
+  const region = (count: number, y0: number, y1: number) => {
+    if (y1 <= y0) return;
+    if (count <= 0) { // bare warp threads
+      const n = Math.max(8, Math.round(w / (devicePixelRatio || 1) / 9)), s = w / n;
+      ctx.fillStyle = css(o.warp, 0.7); for (let i = 0; i < n; i++) ctx.fillRect(i * s + s * 0.3, y0, s * 0.4, y1 - y0);
+      return;
+    }
+    const cols = Math.min(170, Math.round(count)), rows = Math.max(1, Math.round(cols / aspect)), cw = w / cols, ch = h / rows;
+    if (cw < 3 || (o.real ?? 0) > 0.5) { if (img) { ctx.save(); ctx.beginPath(); ctx.rect(0, y0, w, y1 - y0); ctx.clip(); ctx.drawImage(img, 0, 0, w, h); ctx.restore(); } return; }
+    sampler.width = cols; sampler.height = rows;
+    let px: Uint8ClampedArray | null = null;
+    if (img) { pix.clearRect(0, 0, cols, rows); pix.drawImage(img, 0, 0, cols, rows); try { px = pix.getImageData(0, 0, cols, rows).data; } catch { px = null; } }
+    const r0 = Math.floor(y0 / ch), r1 = Math.ceil(y1 / ch);
+    for (let y = r0; y < r1 && y < rows; y++) for (let x = 0; x < cols; x++) {
+      const over = draft.length ? draft[(y % REPEAT) * REPEAT + (x % REPEAT)] : (x + y) % 2 === 0, t = over ? o.warp : o.weft, i = (y * cols + x) * 4;
+      const base = px ? [px[i]! / 255, px[i + 1]! / 255, px[i + 2]! / 255] : [t[0], t[1], t[2]], a = px ? px[i + 3]! / 255 : 1, k = t[3];
+      const c = [0, 1, 2].map((j) => base[j]! * (1 - k) + t[j]! * k);
+      ctx.fillStyle = css(c.map((v) => v * 0.62), a); ctx.fillRect(x * cw, y * ch, cw, ch); // the gap between threads
+      ctx.fillStyle = css(c.map((v) => Math.min(1, v * (over ? 1.08 : 0.98))), a);
+      if (over) ctx.fillRect(x * cw + cw * 0.14, y * ch, cw * 0.72, ch); else ctx.fillRect(x * cw, y * ch + ch * 0.14, cw, ch * 0.72);
+    }
+  };
+  region(o.to, 0, front); region(o.from ?? 0, front, h);
+  if ((o.shuttle ?? -1) >= 0 && front < h) { ctx.fillStyle = css(o.dye); ctx.fillRect(0, front - 1.5, w * (o.shuttle ?? 0), 3); ctx.fillRect(w * (o.shuttle ?? 0) - 14, front - 4, 28, 8); }
+}

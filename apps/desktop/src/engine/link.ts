@@ -4,14 +4,16 @@ export const tauri = (globalThis as unknown as { __TAURI__?: Tauri }).__TAURI__;
 /** Something only the desktop app can do. In a browser it does nothing. */
 export const shell = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T | undefined> => tauri?.core.invoke<T>(cmd, args);
 
-let base = '', key = '';
+let base = '', key = '', ready: () => void = () => {};
+/** Resolves once the window knows where the core is. */
+export const linked = new Promise<void>((r) => { ready = r; });
 
 export class Refused extends Error { constructor(message: string, readonly status: number, readonly detail: Record<string, unknown>) { super(message); } }
 
 export async function link(): Promise<void> {
   // in development the page runs in a browser, and Vite tells it where the core is
   const at = tauri ? await tauri.core.invoke<{ port: number; key: string }>('connection') : await fetch('/__core').then((r) => (r.ok ? (r.json() as Promise<{ port: number; key: string }>) : Promise.reject(new Error('null is not running'))));
-  base = `http://127.0.0.1:${at.port}`; key = at.key;
+  base = `http://127.0.0.1:${at.port}`; key = at.key; ready();
 }
 
 export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
