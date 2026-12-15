@@ -12,7 +12,8 @@ reg = json.loads((ROOT / 'registry/models.json').read_text(encoding='utf-8'))['m
 caps = json.loads((ROOT / 'registry/capabilities.json').read_text(encoding='utf-8'))['capabilities']
 by_id = {m['id']: m for m in reg}
 
-models = [{k: m.get(k) for k in ('name', 'variant', 'type', 'does', 'size', 'licence', 'licenceName', 'tier')} for m in reg]
+# a voice that is part of Kokoro is not a model of its own
+models = [{k: m.get(k) for k in ('name', 'variant', 'type', 'does', 'size', 'licence', 'licenceName', 'tier')} for m in reg if not m.get('hidden')]
 (ROOT / 'site/js/models.json').write_text(json.dumps(models, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 
 out = []

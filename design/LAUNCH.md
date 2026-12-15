@@ -1,7 +1,7 @@
 # LAUNCH.md: the null landing page and launch film
 
 > **Status: draft, waiting for approval.** 15 December 2026. Built with DENT at All-out effort.
-> Page: `site/` (GitHub Pages, `.github/workflows/pages.yml`). Film: `video/launch/` (renders to `video/launch/out/`, the 16:9 cut is copied to `site/media/null-launch.mp4`).
+> Page: `site/`, served by Cloudflare from `wrangler.jsonc` at the repository root. Film: `video/launch/` (renders to `video/launch/out/`, the 16:9 cut is copied to `site/media/null-launch.mp4`).
 > Follows `design/DESIGN.md` (the loom). Nothing here adds a second design system: same tokens, dyes, type, motion curves and woven controls.
 
 ## 1. Direction
@@ -21,7 +21,7 @@
 | Effort | All-out | "go all out, do not hold back" | User |
 | Extras | 3D loom moment, opt-in sound, 9:16 and 1:1 cuts, social image | Chosen "All of them" | User |
 | Film | About 45 s, music and type, no narrator | Chosen | User |
-| Hosting | `site/` plus GitHub Pages workflow, not pushed | Chosen | User |
+| Hosting | `site/` on Cloudflare (static assets, `wrangler.jsonc`), replacing the GitHub Pages workflow | Chosen | User |
 | Direction | A with B and C accents | Chosen from rendered style frames | User |
 | Hero type | True jacquard: warp-faced satin letters in weft-faced ground, woven live by the app's own cloth shader | A title that is made the way the product makes things | Agent judgment |
 | Proof | Only null's real outputs from `D:\AI-Lab\assets`, each with model, time and licence from its own record | No invented numbers, quotes or logos | DENT §3.2 |

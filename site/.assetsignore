@@ -1,0 +1,4 @@
+# Not served: the scripts that build files for this page, and Python's leftovers.
+tools/
+__pycache__/
+*.pyc

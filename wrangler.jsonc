@@ -1,0 +1,15 @@
+// The landing page in site/, served by Cloudflare as static files. There is no Worker script.
+// Connect this repository in Cloudflare (Workers → Create → Import a repository): no build command,
+// deploy command `npx wrangler deploy`, root directory `/`. Try it first with `npx wrangler deploy --dry-run`.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "null-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    // /about serves about.html and /folder/ serves folder/index.html
+    "html_handling": "auto-trailing-slash",
+    // an address that does not exist gets a plain 404, never the home page
+    "not_found_handling": "none"
+  }
+}
