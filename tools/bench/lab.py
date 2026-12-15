@@ -2,11 +2,7 @@
 python lab.py GET system | POST engines/comfy/install | run image.generate prompt="a chair" quality=draft | watch engines"""
 import glob, json, os, sys, time, urllib.error, urllib.request
 
-def app():
-    for f in sorted(glob.glob(os.path.expanduser("~/.null/running-*.json")), key=os.path.getmtime, reverse=True):
-        r = json.load(open(f))
-        return f"http://127.0.0.1:{r['port']}", r["key"]
-    sys.exit("null is not running")
+from live import find as app
 
 URL, KEY = app()
 
@@ -20,12 +16,14 @@ def call(method, path, body=None, agent=None):
         return {"http": e.code, **json.loads(e.read() or b"{}")}
 
 def run(capability, **a):
-    quality, source, model = a.pop("quality", "quality"), a.pop("source", None), a.pop("model", None)
-    j = call("POST", "/v1/jobs", {"capability": capability, "prompt": a.pop("prompt", ""), "quality": quality, "source": source, "model": model, "params": {k: json.loads(v) if v[:1].isdigit() else v for k, v in a.items()}})
+    quality, source, model, fetch = a.pop("quality", "quality"), a.pop("source", None), a.pop("model", None), bool(a.pop("fetch", False))
+    prompt = a.pop("prompt", "")
+    params = {k: json.loads(v) if isinstance(v, str) and v[:1].isdigit() else v for k, v in a.items()}
+    j = call("POST", "/v1/jobs", {"capability": capability, "prompt": prompt, "quality": quality, "source": source, "model": model, "fetch": fetch, "params": params})
     if "id" not in j:
         return j
     last = None
-    while j["state"] in ("queued", "running"):
+    while j["state"] in ("queued", "running", "waiting"):
         time.sleep(0.5)
         j = call("GET", f"/v1/jobs/{j['id']}")
         p = j["phases"][j["phase"]]

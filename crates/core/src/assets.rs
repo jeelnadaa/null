@@ -253,6 +253,51 @@ impl Core {
     }
 }
 
+/// After an edit, puts back every part of the picture that was not meant to change, pixel for pixel.
+/// It finds where the edit really changed something, widens that area a little with a soft edge, and takes only
+/// that from the edit. Returns the share of the picture that changed. A change of nearly everything,
+/// such as "make it night", is left as the edit made it.
+pub fn keep_rest(original: &Path, edited: &Path) -> Result<f32> {
+    use image::{GrayImage, Luma, Rgba, RgbaImage, imageops};
+    let before = open_image(original)?.to_rgba8();
+    let (w, h) = before.dimensions();
+    let after = imageops::resize(&open_image(edited)?.to_rgba8(), w, h, imageops::FilterType::Lanczos3);
+    // compare small, blurred copies, so noise and tiny shifts do not count as change
+    let side = 320.0 / w.max(h) as f32;
+    let (sw, sh) = (((w as f32 * side) as u32).max(8), ((h as f32 * side) as u32).max(8));
+    let small = |i: &RgbaImage| imageops::blur(&imageops::resize(i, sw, sh, imageops::FilterType::Triangle), 1.2);
+    let (a, b) = (small(&before), small(&after));
+    let mut changed = GrayImage::from_fn(sw, sh, |x, y| {
+        let (p, q) = (a.get_pixel(x, y), b.get_pixel(x, y));
+        let d = (0..3).map(|i| (i32::from(p[i]) - i32::from(q[i])).abs()).max().unwrap_or(0);
+        Luma([if d > 26 { 255 } else { 0 }])
+    });
+    let share = changed.pixels().filter(|p| p[0] > 0).count() as f32 / (sw * sh) as f32;
+    if share > 0.6 {
+        return Ok(1.0);
+    }
+    // widen the changed area, then soften its edge
+    let reach = (sw.max(sh) / 60).max(3) as i32;
+    let grown = GrayImage::from_fn(sw, sh, |x, y| {
+        let near = (-reach..=reach).any(|dy| {
+            (-reach..=reach).any(|dx| {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                nx >= 0 && ny >= 0 && (nx as u32) < sw && (ny as u32) < sh && changed.get_pixel(nx as u32, ny as u32)[0] > 0
+            })
+        });
+        Luma([if near { 255 } else { 0 }])
+    });
+    changed = imageops::blur(&grown, reach as f32 * 0.8);
+    let mask = imageops::resize(&changed, w, h, imageops::FilterType::Triangle);
+    let out = RgbaImage::from_fn(w, h, |x, y| {
+        let m = f32::from(mask.get_pixel(x, y)[0]) / 255.0;
+        let (p, q) = (before.get_pixel(x, y), after.get_pixel(x, y));
+        Rgba(std::array::from_fn(|i| (f32::from(p[i]) * (1.0 - m) + f32::from(q[i]) * m).round() as u8))
+    });
+    out.save_with_format(edited, image::ImageFormat::Png)?;
+    Ok(share)
+}
+
 fn hash_of(path: &Path) -> Result<(String, u64)> {
     let (mut f, mut h, mut buf, mut n) = (std::fs::File::open(path)?, Sha256::new(), vec![0u8; 1 << 20], 0);
     loop {
@@ -304,6 +349,32 @@ mod tests {
             let p = peaks(&pcm, 180);
             assert!(p.len() == 180 && p.iter().all(|v| (0.0..=1.0).contains(v)));
         }
+    }
+    #[test]
+    fn an_edit_changes_only_where_it_changed() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b) = (d.path().join("a.png"), d.path().join("b.png"));
+        let base = image::RgbaImage::from_fn(400, 300, |x, y| image::Rgba([(x / 2) as u8, (y / 2) as u8, 120, 255]));
+        base.save(&a).unwrap();
+        // the edit makes one square red, and also shifts every colour a little, as editing models do
+        let mut edit = image::RgbaImage::from_fn(400, 300, |x, y| {
+            let p = base.get_pixel(x, y);
+            image::Rgba([p[0].saturating_add(6), p[1], p[2].saturating_sub(5), 255])
+        });
+        for y in 100..160 {
+            for x in 200..260 {
+                edit.put_pixel(x, y, image::Rgba([230, 20, 20, 255]));
+            }
+        }
+        edit.save(&b).unwrap();
+        let share = keep_rest(&a, &b).unwrap();
+        let out = image::open(&b).unwrap().to_rgba8();
+        assert!(share > 0.01 && share < 0.1, "{share}");
+        assert_eq!(out.get_pixel(20, 20), base.get_pixel(20, 20), "far away, the original is back exactly");
+        assert_eq!(out.get_pixel(230, 130)[0], 230, "the change itself stays");
+        // a change of everything is left alone
+        image::RgbaImage::from_pixel(400, 300, image::Rgba([10, 10, 40, 255])).save(&b).unwrap();
+        assert_eq!(keep_rest(&a, &b).unwrap(), 1.0);
     }
     #[test]
     fn knows_its_file_types() {

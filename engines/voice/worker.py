@@ -77,8 +77,9 @@ class Models:
 MODELS = Models()
 
 
-def pieces(text, limit=280):
-    """Cuts long text at sentence ends, so speech stays steady and progress is real."""
+def pieces(text, limit=60):
+    """One piece per sentence, so speech stays steady, progress is real, and one sentence can be spoken again alone.
+    Very short sentences are joined to the one before."""
     import re
 
     out = []
@@ -90,65 +91,134 @@ def pieces(text, limit=280):
     return out or [text]
 
 
-def speak(m):
+class Voice:
+    """One text-to-speech model, speaking one sentence at a time, so sentences can be changed one by one later."""
+
+    def __init__(self, m, progress):
+        self.m, self.job, self.progress, self.rate = m, m["id"], progress, 24000
+        engine, where = m["engine"], device()
+        if engine == "kokoro":
+            import torch
+            from kokoro import KModel, KPipeline
+
+            root = m["folder"]
+            model = MODELS.get(self.job, ("kokoro", root), lambda: KModel(repo_id="hexgrad/Kokoro-82M", config=f"{root}/config.json", model=f"{root}/kokoro-v1_0.pth").to(where).eval())
+            voice = m.get("voice") or "af_heart"
+            self.pipe = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M", model=model)
+            self.pack = torch.load(m.get("pack") or f"{root}/voices/{voice}.pt", weights_only=True)
+        elif engine == "qwen3-tts":
+            import torch
+            from qwen_tts import Qwen3TTSModel
+
+            kind = torch.bfloat16 if where == "cuda" else torch.float32
+            self.model = MODELS.get(self.job, ("qwen3-tts", m["folder"]), lambda: Qwen3TTSModel.from_pretrained(m["folder"], device_map=where, dtype=kind, attn_implementation="sdpa"))
+        elif engine == "chatterbox":
+            import chatterbox.tts_turbo as turbo
+
+            def make():
+                # its files may be in two folders: null's and the Hugging Face cache
+                files, read = m.get("files") or {}, turbo.load_file
+                turbo.load_file = lambda path, *a, **k: read(files.get(os.path.basename(str(path)), path), *a, **k)
+                try:
+                    return turbo.ChatterboxTurboTTS.from_local(m["folder"], where)
+                finally:
+                    turbo.load_file = read
+
+            self.model = MODELS.get(self.job, ("chatterbox", m["folder"]), make)
+            self.rate = self.model.sr
+        else:
+            raise ValueError(f"Unknown voice engine {engine}")
+
+    def say(self, text, done_before):
+        """Speaks one piece and returns its samples."""
+        import numpy as np
+
+        m = self.m
+        if m["engine"] == "kokoro":
+            out = []
+            for part in self.pipe(text, voice=self.pack, speed=float(m.get("speed") or 1)):
+                out.append(part.audio.cpu().numpy())
+                self.progress(done_before + sum(map(len, out)) / self.rate)
+            return np.concatenate(out) if out else np.zeros(1, dtype=np.float32)
+        if m["engine"] == "qwen3-tts":
+            frames = [0]
+
+            def count(*_):
+                frames[0] += 1
+                if frames[0] % 6 == 0:
+                    self.progress(done_before + frames[0] / 12.5)  # it writes 12.5 frames a second
+
+            hook = self.model.model.talker.register_forward_hook(count)
+            try:
+                if m.get("sample"):
+                    wavs, self.rate = self.model.generate_voice_clone(text=text, language=m.get("language") or "Auto", ref_audio=m["sample"], ref_text=m.get("sample_text") or None, x_vector_only_mode=not m.get("sample_text"))
+                else:
+                    wavs, self.rate = self.model.generate_custom_voice(text=text, language=m.get("language") or "Auto", speaker=m.get("voice") or "ryan", instruct=m.get("style") or None)
+            finally:
+                hook.remove()
+            return np.asarray(wavs[0], dtype=np.float32)
+        # chatterbox: [laugh], [sigh] and the other tags are part of the text
+        import torch
+
+        if m.get("seed"):
+            torch.manual_seed(int(m["seed"]))
+        wav = self.model.generate(text, audio_prompt_path=m.get("sample") or None, temperature=float(m.get("temperature") or 0.8))
+        self.progress(done_before + wav.shape[-1] / self.rate)
+        return wav.squeeze().cpu().numpy().astype(np.float32)
+
+
+def speak(m, keep=None):
+    """Speaks the text. With `keep`, sentences that did not change are taken from the old recording instead."""
     import numpy as np
     import soundfile as sf
 
     job, parts = m["id"], pieces(m["text"])
     expected = max(1.0, len(m["text"]) / 15)  # seconds, at an ordinary reading speed
-    made, rate = [], 24000
 
     def progress(seconds):
         check(job)
         say(id=job, phase="generate", step=round(seconds, 1), steps=round(max(expected, seconds), 1), unit="seconds", kind="estimated")
 
-    if m["engine"] == "kokoro":
-        import torch
-        from kokoro import KModel, KPipeline
-
-        root = m["folder"]
-        model = MODELS.get(job, ("kokoro", root), lambda: KModel(repo_id="hexgrad/Kokoro-82M", config=f"{root}/config.json", model=f"{root}/kokoro-v1_0.pth").to(device()).eval())
-        voice = m.get("voice") or "af_heart"
-        pipe = KPipeline(lang_code=voice[0], repo_id="hexgrad/Kokoro-82M", model=model)
-        pack = torch.load(f"{root}/voices/{voice}.pt", weights_only=True)
-        for part in pipe(m["text"], voice=pack, speed=float(m.get("speed") or 1)):
-            made.append(part.audio.cpu().numpy())
-            progress(sum(map(len, made)) / rate)
-    elif m["engine"] == "qwen3-tts":
-        import torch
-        from qwen_tts import Qwen3TTSModel
-
-        where = device()
-        kind = torch.bfloat16 if where == "cuda" else torch.float32
-        model = MODELS.get(job, ("qwen3-tts", m["folder"]), lambda: Qwen3TTSModel.from_pretrained(m["folder"], device_map=where, dtype=kind, attn_implementation="sdpa"))
-        state = {"frames": 0}
-
-        def count(*_):
-            state["frames"] += 1
-            if state["frames"] % 6 == 0:
-                progress(sum(map(len, made)) / rate + state["frames"] / 12.5)  # the model writes 12.5 frames a second
-
-        hook = model.model.talker.register_forward_hook(count)
-        try:
-            for part in parts:
-                state["frames"] = 0
-                if m.get("sample"):
-                    wavs, rate = model.generate_voice_clone(text=part, language=m.get("language") or "Auto", ref_audio=m["sample"], ref_text=m.get("sample_text") or None, x_vector_only_mode=not m.get("sample_text"))
-                elif m.get("design"):
-                    wavs, rate = model.generate_voice_design(text=part, language=m.get("language") or "Auto", instruct=m["design"])
-                else:
-                    wavs, rate = model.generate_custom_voice(text=part, language=m.get("language") or "Auto", speaker=m.get("voice") or "Ryan", instruct=m.get("style") or None)
-                made.append(wavs[0])
-        finally:
-            hook.remove()
-    else:
-        raise ValueError(f"Unknown voice engine {m['engine']}")
-
+    old, old_rate, reuse = None, None, {}
+    if keep:
+        old, old_rate = sf.read(keep["audio"], dtype="float32", always_2d=False)
+        if old.ndim > 1:
+            old = old.mean(axis=1)
+        for start, end, text in keep.get("parts") or []:
+            reuse.setdefault(text, (start, end))
+        if keep.get("parts"):
+            expected = max(1.0, sum(len(p) for p in parts if p not in reuse) / 15)
+    voice = None
+    made, timing, spoken = [], [], 0
+    for part in parts:
+        if part in reuse:
+            start, end = reuse.pop(part)
+            audio = old[int(start * old_rate):int(end * old_rate)]
+            if voice is None or voice.rate == old_rate:
+                made.append((audio, old_rate))
+                continue
+        if voice is None:
+            say(id=job, phase="load", step=0, steps=1)
+            voice = Voice(m, progress)
+            say(id=job, phase="load", step=1, steps=1)
+        audio = voice.say(part, spoken)
+        spoken += len(audio) / voice.rate
+        made.append((audio, voice.rate))
+    rate = (voice.rate if voice else old_rate) or 24000
     say(id=job, phase="save", step=0, steps=1)
-    pause = np.zeros(int(rate * 0.18), dtype=np.float32)
-    joined = np.concatenate([x for a in made for x in (np.asarray(a, dtype=np.float32), pause)][:-1])
+    pause, out, at = np.zeros(int(rate * 0.18), dtype=np.float32), [], 0.0
+    for i, ((audio, r), text) in enumerate(zip(made, parts)):
+        if r != rate:  # an old piece at another rate: stretch it to fit
+            audio = np.interp(np.linspace(0, len(audio), int(len(audio) * rate / r), endpoint=False), np.arange(len(audio)), audio).astype(np.float32)
+        out.append(audio)
+        timing.append([round(at, 3), round(at + len(audio) / rate, 3), text])
+        at += len(audio) / rate
+        if i < len(made) - 1:
+            out.append(pause)
+            at += len(pause) / rate
+    joined = np.concatenate(out) if out else np.zeros(1, dtype=np.float32)
     sf.write(m["out"], joined, rate, subtype="PCM_16")
-    return {"file": m["out"], "seconds": len(joined) / rate}
+    return {"file": m["out"], "seconds": len(joined) / rate, "parts": timing}
 
 
 def nvidia_libraries():
@@ -245,6 +315,8 @@ def handle(m):
         check(job)
         if op == "speak":
             say(id=job, done=speak(m))
+        elif op == "respeak":
+            say(id=job, done=speak(m, keep={"audio": m["audio"], "parts": m.get("parts")}))
         elif op == "transcribe":
             say(id=job, done=transcribe(m))
         elif op == "load":

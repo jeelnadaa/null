@@ -97,13 +97,14 @@ function Palette({ run }: { run: (id: string) => void }) {
   const items = useMemo(() => {
     const all: { text: string; group: string; icon: IconName; key?: string; kind?: string; go: () => void }[] = [
       ...CAPABILITIES.map((c) => ({ text: c.label, group: 'Make', icon: KIND_ICON[c.kind], kind: c.kind as string, go: () => { set({ compose: { capability: c.id } }); go('chat'); } })),
+      ...lab.pipelines.map((x) => ({ text: x.name, group: 'Run a pipeline', icon: 'pipelines' as IconName, go: () => { set({ compose: { pipeline: x.id } }); go('chat'); } })),
       ...SCREENS.map(([id, label, icon], i) => ({ text: label, group: 'Go to', icon: icon as IconName, key: keys[id] ?? `Ctrl+${i + 1}`, go: () => go(id) })),
       ...Object.entries(KEYS).filter(([id]) => !SCREENS.some((s) => s[0] === id) && id !== 'command').map(([id, [label]]) => ({ text: label, group: 'Do', icon: 'check' as IconName, key: keys[id], go: () => run(id) })),
       ...lab.assets.map((a) => ({ text: a.name, group: 'Library', icon: KIND_ICON[a.kind], kind: a.kind as string, go: () => set({ viewing: a.id }) })),
       ...lab.threads.map((t) => ({ text: t.title, group: 'Conversations', icon: 'chat' as IconName, go: () => { lab.setProject(t.project); lab.openThread(t.id); go('chat'); } })),
     ];
     const s = q.trim().toLowerCase(); return (s ? all.filter((x) => x.text.toLowerCase().includes(s)).sort((a, b) => Number(b.text.toLowerCase().startsWith(s)) - Number(a.text.toLowerCase().startsWith(s))) : all.filter((x) => x.group !== 'Library')).slice(0, 40);
-  }, [q, lab.assets, lab.threads, keys]);
+  }, [q, lab.assets, lab.threads, lab.pipelines, keys]);
   const pick = (i: number) => { const it = items[i]; if (!it) return; set({ palette: false }); it.go(); };
   useEffect(() => { list.current?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' }); }, [at]);
   return <Dialog open={palette} onClose={() => set({ palette: false })} label="Command palette" className="palette">

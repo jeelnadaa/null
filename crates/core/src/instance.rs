@@ -16,12 +16,16 @@ pub struct Running {
     pub pid: u32,
     pub port: u16,
     pub key: String,
+    /// the data folder, so notes left by a crash can be recognised and removed
+    #[serde(default)]
+    pub home: Option<PathBuf>,
 }
 
 #[derive(Debug)]
 pub struct Instance {
     _lock: File,
     note: PathBuf,
+    home: PathBuf,
 }
 
 /// The note is kept in the personal folder, because other users may be able to read the data folder.
@@ -37,14 +41,15 @@ impl Instance {
         std::fs::create_dir_all(home)?;
         let lock = OpenOptions::new().create(true).truncate(false).write(true).open(home.join("null.lock"))?;
         match lock.try_lock() {
-            Ok(()) => Ok(Some(Self { _lock: lock, note: note(home) })),
+            Ok(()) => Ok(Some(Self { _lock: lock, note: note(home), home: std::path::absolute(home).unwrap_or_else(|_| home.into()) })),
             Err(TryLockError::WouldBlock) => Ok(None),
             Err(TryLockError::Error(e)) => Err(e),
         }
     }
     pub fn announce(&self, port: u16, key: &str) -> io::Result<()> {
         std::fs::create_dir_all(self.note.parent().expect("a folder"))?;
-        let text = serde_json::to_vec(&Running { pid: std::process::id(), port, key: key.into() })?;
+        forget_stopped(self.note.parent().expect("a folder"));
+        let text = serde_json::to_vec(&Running { pid: std::process::id(), port, key: key.into(), home: Some(self.home.clone()) })?;
         let mut open = OpenOptions::new();
         open.create(true).truncate(true).write(true);
         #[cfg(unix)]
@@ -56,6 +61,22 @@ impl Instance {
 impl Drop for Instance {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.note);
+    }
+}
+
+/// Removes notes of cores that have stopped without removing their own, for example after a crash,
+/// so tools that look for "the newest note" do not find a dead one.
+fn forget_stopped(dir: &Path) {
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        if !name.starts_with("running-") || !name.ends_with(".json") {
+            continue;
+        }
+        let Some(home) = std::fs::read(f.path()).ok().and_then(|t| serde_json::from_slice::<Running>(&t).ok()).and_then(|r| r.home) else { continue };
+        let free = OpenOptions::new().write(true).open(home.join("null.lock")).map_or(true, |l| l.try_lock().is_ok());
+        if free {
+            let _ = std::fs::remove_file(f.path());
+        }
     }
 }
 

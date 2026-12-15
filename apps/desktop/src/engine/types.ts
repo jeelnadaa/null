@@ -24,7 +24,7 @@ export interface Segment { start: number; end: number; text: string; words?: [nu
 export interface Asset {
   id: string; kind: Kind; name: string; file: string; mime: string; thumb?: string; width?: number; height?: number; seconds?: number;
   prompt: string; model: string; seed: number; ms: number; project: string; agent?: string; createdAt: number;
-  from?: string; how?: string; licence: Licence; favourite: boolean; tags: string[]; bytes: number; text?: string; peaks?: number[]; deletedAt?: number;
+  from?: string; how?: string; licence: Licence; favourite: boolean; tags: string[]; bytes: number; text?: string; peaks?: number[]; /** how it was made: task, model, settings */ recipe?: { capability?: string; model?: string; params?: Record<string, unknown> }; deletedAt?: number;
   /** added by the window: where the file and its small picture are */ src: string; poster?: string;
 }
 
@@ -52,9 +52,11 @@ export interface Agent { id: string; name: string; project: string; hasKey: bool
 export interface Approval { id: string; agent: string; agentId: string; tool: string; summary: string; detail: string; at: number }
 export interface AgentLog { at: number; agent: string; agentId: string; text: string; state: 'ok' | 'wait' | 'no' }
 
-export interface Step { id: number; cap: string; ask?: boolean }
-export interface Pipeline { id: string; name: string; what: string; steps: Step[] }
-export interface PipelineRun { id: string; pipe: string; name: string; i: number; job: string | null; results: Record<number, string>; hold: boolean; state: 'going' | 'done' | 'stopped' }
+/** One step. `prompt` is its own words: {prompt} is what the run started with, {text} the newest text an earlier step wrote. */
+export interface Step { id: number; cap: string; ask?: boolean; prompt?: string }
+/** `from` is the kind of file a run starts from, for pipelines that work on something that exists. */
+export interface Pipeline { id: string; name: string; what: string; from?: Kind; example?: string; steps: Step[] }
+export interface PipelineRun { id: string; pipe: string; name: string; i: number; job: string | null; results: Record<number, string>; texts?: Record<number, string>; start?: string | null; hold: boolean; state: 'going' | 'done' | 'stopped' }
 
 export type Level = 'exact' | 'clean' | 'polished';
 export interface DictationSettings { level: Level; language: string; words: string[]; snippets: [string, string][]; styles: Record<string, Level>; history: boolean; microphone?: string | null }

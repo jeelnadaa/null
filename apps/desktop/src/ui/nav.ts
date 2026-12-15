@@ -5,7 +5,7 @@ export const SCREENS = [['chat', 'Chat', 'chat'], ['library', 'Library', 'librar
 export type Screen = (typeof SCREENS)[number][0];
 export const parse = (): { screen: Screen; arg: string } => { const [s, ...a] = location.hash.replace(/^#\/?/, '').split('/'); return { screen: SCREENS.some((x) => x[0] === s) ? (s as Screen) : 'chat', arg: a.map(decodeURIComponent).join('/') }; };
 
-interface Ui { screen: Screen; arg: string; palette: boolean; keys: boolean; viewing: string | null; dictating: boolean; /** text or a task waiting for the prompt box, from any screen */ compose: { text?: string; capability?: string } | null; go: (s: Screen, arg?: string) => void; set: (u: Partial<Ui>) => void }
+interface Ui { screen: Screen; arg: string; palette: boolean; keys: boolean; viewing: string | null; dictating: boolean; /** text or a task waiting for the prompt box, from any screen */ compose: { text?: string; capability?: string; pipeline?: string; params?: Record<string, Record<string, unknown>> } | null; go: (s: Screen, arg?: string) => void; set: (u: Partial<Ui>) => void }
 export const useUi = create<Ui>((set, get) => ({
   ...parse(), palette: false, keys: false, viewing: null, dictating: false, compose: null, set: (u) => set(u),
   go: (screen, arg = '') => {

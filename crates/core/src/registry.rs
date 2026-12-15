@@ -74,15 +74,21 @@ pub static WORKFLOWS: LazyLock<HashMap<String, Workflow>> = LazyLock::new(|| {
     workflows![
         "3d.create@trellis-2",
         "3d.create@trellis-2.maximum",
+        "3d.revise@trellis-2",
         "audio.effects@stable-audio-3-sfx",
         "audio.music@ace-step-1.5",
-        "image.edit@flux-2-klein-4b",
-        "image.upscale@real-esrgan",
+        "audio.revise@ace-step-1.5",
+        "audio.revise@stable-audio-3-sfx",
         "image.cutout@birefnet-v2",
+        "image.edit@flux-2-klein-4b",
+        "image.edit@flux-3-klein",
+        "image.generate@flux-3-klein",
         "image.generate@z-image-turbo",
+        "image.upscale@real-esrgan",
         "video.animate@wan-2.2-5b",
         "video.generate@wan-2.2-5b",
-        "video.interpolate@rife"
+        "video.interpolate@rife",
+        "video.revise@wan-2.2-5b",
     ]
     .iter()
     .map(|s| {

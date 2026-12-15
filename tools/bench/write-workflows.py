@@ -80,4 +80,56 @@ wf("audio.music@ace-step-1.5", "ace-step-1.5", {"prompt": "", "lyrics": "[Instru
     "sample": n("KSampler", model=["shift", 0], positive=["text", 0], negative=["zero", 0], latent_image=["latent", 0], seed="$seed", steps="$steps", cfg=7, sampler_name="euler", scheduler="simple", denoise=1),
     "vae": n("VAELoader", vae_name="ace_1.5_vae.safetensors"), "decode": n("VAEDecodeAudio", samples=["sample", 0], vae=["vae", 0]), "save": n("SaveAudioMP3", audio=["decode", 0], filename_prefix="$job", quality="V0")})
 
+
+def klein3(id, edit):
+    g = {"clip": n("CLIPLoader", clip_name="qwen3vl_4b_fp8_scaled.safetensors", type="flux3", device="default"), "text": n("CLIPTextEncode", clip=["clip", 0], text="$prompt"), "zero": n("ConditioningZeroOut", conditioning=["text", 0]),
+         "vae": n("VAELoader", vae_name="flux2-vae.safetensors"), "unet": n("UnetLoaderGGUF", unet_name="flux-3-image-klein-Q8_0.gguf"),
+         "decode": n("VAEDecode", samples=["sample", 0], vae=["vae", 0]), "save": n("SaveImage", images=["decode", 0], filename_prefix="$job")}
+    if edit:
+        # the picture is a reference: the result keeps its size, and the model changes only what the words ask for
+        g |= {"image": n("LoadImage", image="$image"), "ref": n("ReferenceMultiLatent", positive=["text", 0], negative=["zero", 0], vae=["vae", 0], resolution="resize", **{"resolution.megapixels": "$megapixels", "images.image0": ["image", 0]}),
+              "sample": n("KSampler", model=["unet", 0], positive=["ref", 0], negative=["ref", 1], latent_image=["ref", 2], seed="$seed", steps="$steps", cfg=1, sampler_name="euler", scheduler="simple", denoise=1)}
+        params, load = {"prompt": "", "seed": 1, "image": "", "megapixels": 1.0, "steps": 16}, ["clip", "text", "zero", "vae", "image", "ref", "unet"]
+    else:
+        g |= {"latent": n("EmptyFlux2LatentImage", width="$width", height="$height", batch_size=1),
+              "sample": n("KSampler", model=["unet", 0], positive=["text", 0], negative=["zero", 0], latent_image=["latent", 0], seed="$seed", steps="$steps", cfg=1, sampler_name="euler", scheduler="simple", denoise=1)}
+        params, load = {"prompt": "", "seed": 1, "width": 1024, "height": 1024, "steps": 16}, ["clip", "text", "zero", "vae", "latent", "unet"]
+    wf(id, "flux-3-klein", params, [S("load", "Loading into memory", None, *load), S("generate", "Changing the image" if edit else "Weaving the image", "steps", "sample"), S("decode", "Finishing", None, "decode"), S("save", "Saving", None, "save")], {"node": "save", "kind": "image"}, g)
+klein3("image.edit@flux-3-klein", True); klein3("image.generate@flux-3-klein", False)
+
+
+# ---------------------------------------------------------------------- revisions: change a little, keep the rest
+def from_file(id): return json.loads((out / f"{id}.json").read_text(encoding="utf-8"))
+
+# video: the clip is the starting point, and "change" says how far the model may move away from it
+wf("video.revise@wan-2.2-5b", "wan-2.2-5b", {"prompt": "", "negative": NEG, "seed": 1, "video": "", "width": 832, "height": 480, "frames": 49, "steps": 20, "change": 0.45, "fps": 24},
+   [S("load", "Loading into memory", None, "clip", "text", "neg", "vae", "unet"), S("read", "Reading the clip", None, "video", "parts", "fit", "some", "known"), S("generate", "Weaving frames", "steps", "sample"), S("decode", "Turning it into frames", None, "decode"), S("save", "Encoding the video", None, "join", "save")], {"node": "save", "kind": "video"}, {
+    "clip": n("CLIPLoader", clip_name="umt5_xxl_int8_convrot.safetensors", type="wan", device="default"), "text": n("CLIPTextEncode", clip=["clip", 0], text="$prompt"), "neg": n("CLIPTextEncode", clip=["clip", 0], text="$negative"), "vae": n("VAELoader", vae_name="wan2.2_vae.safetensors"),
+    "video": n("LoadVideo", file="$video"), "parts": n("GetVideoComponents", video=["video", 0]), "fit": n("ImageScale", image=["parts", 0], upscale_method="lanczos", width="$width", height="$height", crop="center"),
+    "some": n("ImageFromBatch", image=["fit", 0], batch_index=0, length="$frames"), "known": n("VAEEncode", pixels=["some", 0], vae=["vae", 0]), "unet": n("UnetLoaderGGUF", unet_name="Wan2.2-TI2V-5B-Q8_0.gguf"), "shift": n("ModelSamplingSD3", model=["unet", 0], shift=8),
+    "sample": n("KSampler", model=["shift", 0], positive=["text", 0], negative=["neg", 0], latent_image=["known", 0], seed="$seed", steps="$steps", cfg=5, sampler_name="uni_pc", scheduler="simple", denoise="$change"),
+    "decode": n("VAEDecodeTiled", samples=["sample", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=32, temporal_overlap=8), "join": n("CreateVideo", images=["decode", 0], audio=["parts", 1], fps="$fps"), "save": n("SaveVideo", video=["join", 0], filename_prefix="$job", format="mp4", codec="h264")})
+
+# music: the recording is encoded and partly redrawn, so melody and timing stay
+music = from_file("audio.music@ace-step-1.5")
+g = dict(music["graph"]); g["audio"] = n("LoadAudio", audio="$audio"); g["vae"] = n("VAELoader", vae_name="ace_1.5_vae.safetensors"); g["known"] = n("VAEEncodeAudio", audio=["audio", 0], vae=["vae", 0])
+g["sample"] = {**g["sample"], "inputs": {**g["sample"]["inputs"], "latent_image": ["known", 0], "denoise": "$change"}}; g.pop("latent")
+wf("audio.revise@ace-step-1.5", "ace-step-1.5", {**music["params"], "audio": "", "change": 0.35, "lyrics": "[Instrumental]"},
+   [S("load", "Loading into memory", None, "clip", "audio", "vae", "known"), S("plan", "Writing the score", "notes", "text"), S("generate", "Composing", "steps", "unet", "sample"), S("decode", "Finishing", None, "decode"), S("save", "Saving", None, "save")], music["output"], g)
+
+effects = from_file("audio.effects@stable-audio-3-sfx")
+g = dict(effects["graph"]); g["audio"] = n("LoadAudio", audio="$audio"); g["known"] = n("VAEEncodeAudio", audio=["audio", 0], vae=["ckpt", 2])
+g["sample"] = {**g["sample"], "inputs": {**g["sample"]["inputs"], "latent_image": ["known", 0], "denoise": "$change"}}; g.pop("latent")
+wf("audio.revise@stable-audio-3-sfx", "stable-audio-3-sfx", {"prompt": "", "seed": 1, "steps": 8, "audio": "", "change": 0.4},
+   [S("load", "Loading into memory", None, "ckpt", "clip", "text", "neg", "audio", "known"), S("generate", "Shaping the sound", "steps", "sample"), S("decode", "Finishing", None, "decode"), S("save", "Saving", None, "save")], effects["output"], g)
+
+# 3D: change the picture the model was made from, then build it again the same way
+edit, model = from_file("image.edit@flux-3-klein"), from_file("3d.create@trellis-2")
+g = {f"e_{k}": v for k, v in json.loads(json.dumps(edit["graph"]).replace('["', '["e_')).items() if k not in ("save",)}
+g.update(model["graph"]); g["image"] = {"class_type": "VAEDecode", "inputs": {"samples": ["e_sample", 0], "vae": ["e_vae", 0]}}; g.pop("e_decode")
+g["picture"] = {"class_type": "SaveImage", "inputs": {"images": ["image", 0], "filename_prefix": "null/picture"}}  # kept in the library, so the next change starts from it
+stages = [S("load", "Loading into memory", None, "e_clip", "e_text", "e_zero", "e_vae", "e_image", "e_ref", "e_unet"), S("edit", "Changing the picture", "steps", "e_sample", "image", "picture")] + [s for s in model["stages"] if s["id"] != "load"]
+stages.insert(2, {**model["stages"][0], "id": "load2", "label": "Loading the 3D model"})
+wf("3d.revise@trellis-2", "trellis-2", {**model["params"], "image": "", "prompt": "", "steps": 16, "megapixels": 1.0}, stages, model["output"], g)
+
 print(sorted(p.name for p in out.iterdir()))

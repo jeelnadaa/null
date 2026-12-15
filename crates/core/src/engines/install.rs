@@ -49,6 +49,9 @@ struct Recipe {
     requirements: Vec<String>,
     #[serde(default)]
     cuda: Vec<String>,
+    /// packages whose own pins are older than ours, installed without their dependencies
+    #[serde(default, rename = "withoutDeps")]
+    without_deps: Vec<String>,
 }
 impl Recipe {
     /// Ready-made programs for this system, preferring the build for its graphics card.
@@ -168,6 +171,12 @@ impl Installer {
     pub fn ready(&self, e: Engine) -> bool {
         ["ready", "old"].contains(&self.lock()[&e].state)
     }
+    /// Whether the installed engine is this version or newer. Versions are whole numbers or dotted numbers.
+    pub fn at_least(&self, e: Engine, want: &str) -> bool {
+        let have = std::fs::read_to_string(self.root.join(e.id()).join("installed.txt")).unwrap_or_default();
+        let parts = |s: &str| s.trim().split('.').map(|x| x.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+        parts(&have) >= parts(want)
+    }
     pub fn size(&self, e: Engine) -> u64 {
         self.lock()[&e].size
     }
@@ -285,6 +294,12 @@ impl Installer {
             if core.backend() == "cuda" {
                 args.extend(r.cuda.iter().map(String::as_str));
             }
+            self.run_uv(core, &uv, home, &args).await?;
+            if r.without_deps.is_empty() {
+                return Ok(());
+            }
+            let mut args = vec!["pip", "install", "--compile-bytecode", "--no-deps", "--python", ".venv"];
+            args.extend(r.without_deps.iter().map(String::as_str));
             self.run_uv(core, &uv, home, &args).await
         };
         tokio::select! { x = work => x?, () = watch => {} }

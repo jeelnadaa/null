@@ -104,7 +104,15 @@ impl Comfy {
             let file = format!("{}.{ext}", task.job.id);
             let to = self.data.join("input").join(&file);
             std::fs::copy(path, &to).with_context(|| format!("could not read {}", asset.name))?;
-            params.insert(if asset.kind == "video" { "video" } else { "image" }.into(), json!(file));
+            params.insert(
+                match asset.kind.as_str() {
+                    "video" => "video",
+                    "audio" => "audio",
+                    _ => "image",
+                }
+                .into(),
+                json!(file),
+            );
             brought = Some(to);
         }
         let result = self.execute(core, w, &params, r).await;
@@ -130,8 +138,28 @@ impl Comfy {
         let id = body["prompt_id"].as_str().unwrap_or_default().to_string();
         self.follow(core, w, &id, &mut socket, r).await?;
         r.phase("save", 0.0, 0.0);
-        let past: Value = self.http.get(self.url(&format!("history/{id}"))).send().await?.json().await?;
-        let (file, meta) = output_of(&past[&id]["outputs"][&w.output.node]).ok_or_else(|| anyhow!("the image engine saved nothing"))?;
+        // the engine says it is done a moment before it writes the result down, so wait for it
+        let mut past = Value::Null;
+        for _ in 0..80 {
+            past = self.http.get(self.url(&format!("history/{id}"))).send().await?.json().await?;
+            if past[&id]["outputs"].get(&w.output.node).is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+        let outputs = &past[&id]["outputs"];
+        let Some((file, mut meta)) = output_of(&outputs[&w.output.node]) else {
+            let had: Vec<String> = outputs.as_object().map(|o| o.iter().map(|(k, v)| format!("{k}: {v}")).collect()).unwrap_or_default();
+            tracing::error!("workflow {} saved nothing at node {}; it reported {}", w.id, w.output.node, had.join("; ").chars().take(1500).collect::<String>());
+            return Err(anyhow!("the image engine saved nothing").into());
+        };
+        // a picture made on the way, such as the changed picture a 3D model is rebuilt from
+        if let Some((pic, _)) = output_of(&past[&id]["outputs"]["picture"]) {
+            if !meta.is_object() {
+                meta = json!({});
+            }
+            meta["picture"] = json!(self.data.join("output").join(pic));
+        }
         Ok(Outcome::File(Made { path: self.data.join("output").join(file), kind: w.output.kind.clone(), meta, text: None }))
     }
 

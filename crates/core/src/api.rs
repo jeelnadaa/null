@@ -104,6 +104,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/v1/dictation/{action}", post(dictate))
         .route("/v1/settings/{key}", get(setting).put(set_setting))
         .route("/v1/home", put(choose_home))
+        .route("/v1/log", post(window_log))
         .layer(middleware::from_fn(only_owner));
     // and these are for everyone with a key
     let shared = Router::new()
@@ -696,7 +697,7 @@ async fn save_pipeline(State(c): App, Json(p): Json<Pipeline>) -> Done {
     }
     c.save_pipeline(&p)?;
     // an unfinished one may be saved; it just cannot run yet
-    Ok(Json(json!({"problem": pipelines::check(&p.steps).err().map(|e| e.to_string())})))
+    Ok(Json(json!({"problem": pipelines::check(&p.steps, p.from.as_deref()).err().map(|e| e.to_string())})))
 }
 async fn drop_pipeline(State(c): App, Path(id): Path<String>) -> Done {
     c.db.delete("pipelines", &id)?;
@@ -707,9 +708,11 @@ async fn drop_pipeline(State(c): App, Path(id): Path<String>) -> Done {
 struct RunIt {
     prompt: String,
     project: String,
+    #[serde(default)]
+    source: Option<String>,
 }
 async fn run_pipeline(State(c): App, Path(id): Path<String>, Json(r): Json<RunIt>) -> Done {
-    Ok(Json(json!(c.run_pipeline(&id, &r.prompt, &r.project, None)?)))
+    Ok(Json(json!(c.run_pipeline(&id, &r.prompt, r.source.as_deref(), &r.project, None)?)))
 }
 async fn steer_pipeline(State(c): App, Path((id, action)): Path<(String, String)>) -> Done {
     match action.as_str() {
@@ -763,6 +766,15 @@ async fn set_setting(State(c): App, Path(key): Path<String>, Json(v): Json<Value
     } else {
         c.db.set_kv(&format!("setting.{key}"), &v)?;
     }
+    ok()
+}
+#[derive(Deserialize)]
+struct Line {
+    text: String,
+}
+/// What the window wants in the log: lost 3D surfaces, errors. Never content.
+async fn window_log(Json(l): Json<Line>) -> Done {
+    tracing::warn!(target: "window", "{}", l.text.chars().take(500).collect::<String>());
     ok()
 }
 async fn choose_home(Json(f): Json<Folder>) -> Done {

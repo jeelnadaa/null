@@ -72,8 +72,13 @@ pub const TOOLS: &[Tool] = &[
         name: "run_pipeline",
         rule: "pipelines",
         reads: false,
-        does: "Run a saved chain of steps. Steps marked for approval stop and wait for the person.",
-        input: || object(json!({"id": {"type": "string"}, "prompt": {"type": "string"}}), &["id", "prompt"]),
+        does: "Run a saved chain of steps. Steps marked for approval stop and wait for the person. A pipeline with `from` starts from a library file of that kind: give its id as source.",
+        input: || {
+            object(
+                json!({"id": {"type": "string"}, "prompt": {"type": "string"}, "source": {"type": "string", "description": "a library file id, for pipelines that start from a file"}}),
+                &["id", "prompt"],
+            )
+        },
     },
     Tool {
         name: "search_library",
@@ -224,8 +229,15 @@ pub async fn call(core: &Arc<Core>, agent: &Agent, name: &str, args: &Map<String
         "list_pipelines" => Ok(json!({"pipelines": core.saved_pipelines().map_err(internal)?}).into()),
         "run_pipeline" => {
             core.within_limits(agent)?;
-            let run =
-                core.run_pipeline(text(args, "id")?, text(args, "prompt")?, &agent.project, Some((agent.id.clone(), agent.name.clone()))).map_err(|e| e.to_string())?;
+            let run = core
+                .run_pipeline(
+                    text(args, "id")?,
+                    text(args, "prompt")?,
+                    args.get("source").and_then(Value::as_str),
+                    &agent.project,
+                    Some((agent.id.clone(), agent.name.clone())),
+                )
+                .map_err(|e| e.to_string())?;
             core.note(agent, &format!("Started the pipeline “{}”", run.name), "ok");
             Ok(json!({"run": run, "next": "Follow the job with wait_for_job. Each step starts by itself."}).into())
         }

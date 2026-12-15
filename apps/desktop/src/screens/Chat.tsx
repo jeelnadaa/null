@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CAPABILITIES, capability, choose, modelById, route, usual } from '../engine/catalog';
+import { CAPABILITIES, capability, choose, engineOf, labelOf, MODELS, modelById, modelsOf, route, SPEECH_TAGS, usesOf, usual, wayOf, type Capability, type Way } from '../engine/catalog';
 import { usePrefs } from '../engine/prefs';
 import { learned, preview, projectName, useLab } from '../engine/store';
 import type { Asset, Job, Kind, Message, Quality, Thread } from '../engine/types';
 import { Loom } from '../loom/Loom';
 import { ModelView } from '../loom/ModelView';
-import { ago, Bar, bytes, Button, Dialog, Icon, IconButton, JobBar, jobLine, KIND_ICON, left, LICENCE, Menu, Seg, span, Tag, type IconName } from '../ui/kit';
+import { ago, Bar, bytes, Button, Dialog, Dropdown, Icon, IconButton, JobBar, jobLine, KIND_ICON, left, LICENCE, Menu, Seg, Slider, span, Switch, Tag, type IconName } from '../ui/kit';
 import { useUi } from '../ui/nav';
 import { Clip, PlayButton, usePlayer, Wave, Words } from '../ui/media';
 import { saveCopy } from '../ui/files';
@@ -91,12 +91,14 @@ function WorkLine({ job }: { job: Job }) {
 
 /** What can be made from this piece: whatever the core can do with its kind. */
 export const actionsFor = (a: Asset): string[] => CAPABILITIES.filter((c) => c.needs === a.kind).map((c) => c.id);
-const SHORT: Record<string, [string, IconName]> = { 'image.edit': ['Edit', 'edit'], 'image.upscale': ['Upscale', 'upscale'], 'image.cutout': ['Cut out', 'cutout'], 'video.animate': ['Animate', 'video'], '3d.create': ['Make 3D', 'cube'], 'video.interpolate': ['Smooth', 'activity'], 'audio.transcribe': ['Write down', 'edit'] };
+const SHORT: Record<string, [string, IconName]> = { 'image.edit': ['Edit', 'edit'], 'image.upscale': ['Upscale', 'upscale'], 'image.cutout': ['Cut out', 'cutout'], 'video.animate': ['Animate', 'video'], '3d.create': ['Make 3D', 'cube'], 'video.interpolate': ['Smooth', 'activity'], 'audio.transcribe': ['Write down', 'edit'], 'video.revise': ['Change', 'edit'], 'audio.revise': ['Change', 'edit'], '3d.revise': ['Change', 'edit'] };
 /** These need words first, so they go to the prompt box. */
-const ASKS = ['image.edit', 'video.animate'];
+const ASKS = ['image.edit', 'video.animate', 'video.revise', 'audio.revise', '3d.revise'];
+/** Speech is changed by editing its words, so they go in the box. */
+const spoken = (a: Asset) => a.kind === 'audio' && ['audio.speak', 'audio.revise'].includes(String(a.recipe?.capability)) && ['kokoro', 'qwen3-tts-custom', 'chatterbox-turbo'].includes(String(a.recipe?.model));
 export function Actions({ asset, after }: { asset: Asset; after?: () => void }) {
   const lab = useLab(), go = useUi((u) => u.go);
-  return <>{actionsFor(asset).map((c) => { const x = capability(c)!, w = choose(x, 'quality', lab.ready, false), [name, icon] = SHORT[c] ?? [x.label, KIND_ICON[x.kind]]; return <button type="button" key={c} className={`chip k-${x.kind}`} onClick={() => { if (useUi.getState().screen !== 'chat') go('chat'); after?.(); if (ASKS.includes(c) || !w || !lab.ready.has(w.model)) { lab.attach(asset.id); useUi.getState().set({ compose: { capability: c } }); } else void lab.send('', { quality: 'quality', capability: c, source: asset.id }); }}><Icon name={icon} />{name}</button>; })}</>;
+  return <>{actionsFor(asset).map((c) => { const x = capability(c)!, w = choose(x, 'quality', lab.ready, false), [name, icon] = SHORT[c] ?? [x.label, KIND_ICON[x.kind]]; return <button type="button" key={c} className={`chip k-${x.kind}`} onClick={() => { if (useUi.getState().screen !== 'chat') go('chat'); after?.(); if (ASKS.includes(c) || !w || !lab.ready.has(w.model)) { lab.attach(asset.id); useUi.getState().set({ compose: { capability: c, ...(c === 'audio.revise' && spoken(asset) ? { text: asset.prompt } : {}) } }); } else void lab.send('', { quality: 'quality', capability: c, source: asset.id }); }}><Icon name={icon} />{name}</button>; })}</>;
 }
 
 /** A finished piece, with its selvedge: the edge of the cloth, where mills note what it is. */
@@ -119,23 +121,85 @@ function Wall({ messages, onShow }: { messages: Message[]; onShow: (id: string) 
 }
 
 // ------------------------------------------------------------------ composer
+const KINDS = ['image', 'video', 'audio', '3d', 'language'] as const;
+type Pill = Kind | 'auto' | 'other';
+
 function Composer() {
-  const lab = useLab(), ui = useUi(), p = usePrefs(), [text, setText] = useState(''), [forced, setForced] = useState<Kind | 'auto'>('auto'), [quality, setQuality] = useState<Quality>('quality'), [cap, setCap] = useState<string | null>(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
-  const att = lab.assets.find((a) => a.id === lab.attached), plan = useMemo(() => (cap ? { capability: cap, sure: true } : route(text, forced, att?.kind)), [text, forced, cap, att?.kind]), c = capability(plan.capability)!, project = lab.projects.find((x) => x.id === lab.project);
-  const way = choose(c, quality, lab.ready, project?.commercial ?? false), m = way && modelById(way.model), eng = lab.engines.find((e) => e.id === way?.engine), have = Boolean(m && lab.ready.has(m.id)), set = !eng || eng.state === 'ready' || eng.state === 'old', need = c.needs && att?.kind !== c.needs ? c.needs : null;
-  useEffect(() => { const c = ui.compose; if (!c) return; if (c.capability) { setCap(c.capability); setForced(capability(c.capability)!.kind); } if (c.text !== undefined) { setText(c.text); if (!c.capability) { setCap(null); setForced('auto'); } } ui.set({ compose: null }); box.current?.focus(); }, [ui.compose]);
+  const lab = useLab(), ui = useUi(), p = usePrefs(), [text, setText] = useState(''), [forced, setForced] = useState<Kind | 'auto'>('auto'), [quality, setQuality] = useState<Quality>('quality'), [cap, setCap] = useState<string | null>(null), [picked, setPicked] = useState<string | null>(null), [values, setValues] = useState<Record<string, Record<string, unknown>>>({}), [open, setOpen] = useState(false), [pipeId, setPipe] = useState<string | null>(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
+  const att = lab.assets.find((a) => a.id === lab.attached), project = lab.projects.find((x) => x.id === lab.project);
+  // a model chosen by hand decides the task: the one asked for if it can do it, otherwise the first it can do with what is attached
+  const plan = useMemo(() => {
+    if (picked) {
+      const can = usesOf(picked).map((u) => u.cap), fits = (c: Capability) => !c.needs || c.needs === 'text' || c.needs === att?.kind;
+      const keep = cap ? can.find((c) => c.id === cap) : undefined, hit = route(text, 'auto', att?.kind).capability;
+      return { capability: (keep ?? can.find((c) => c.id === hit) ?? can.find((c) => fits(c) && (!att || c.needs === att.kind)) ?? can.find(fits) ?? can[0]!).id, sure: true };
+    }
+    return cap ? { capability: cap, sure: true } : route(text, forced, att?.kind);
+  }, [text, forced, cap, att?.kind, picked]);
+  const c = capability(plan.capability)!, way = picked ? wayOf(c.id, picked) : choose(c, quality, lab.ready, project?.commercial ?? false), m = way && modelById(way.model);
+  const eng = lab.engines.find((e) => e.id === way?.engine), missing = way ? modelsOf(way).filter((x) => !lab.ready.has(x)) : [], old = Boolean(way?.engineVersion && eng?.state === 'old'), set = !eng || ((eng.state === 'ready' || eng.state === 'old') && !old), need = c.needs && c.needs !== 'text' && att?.kind !== c.needs ? c.needs : null;
+  const mine = (way && values[way.model]) ?? {}, setting = (k: string, v: unknown) => way && setValues((s) => ({ ...s, [way.model]: { ...s[way.model], [k]: v } }));
+  const pipe = lab.pipelines.find((x) => x.id === pipeId), pipeMissing = pipe ? [...new Set(pipe.steps.flatMap((s) => { const k = capability(s.cap), w = k && choose(k, quality, lab.ready, project?.commercial ?? false); return w ? modelsOf(w) : []; }).filter((x) => !lab.ready.has(x)))] : [], pipeNeed = pipe?.from && att?.kind !== pipe.from ? pipe.from : null;
+  useEffect(() => { const c = ui.compose; if (!c) return; if (c.pipeline) { setPipe(c.pipeline); setPicked(null); } if (c.capability) { setPipe(null); setCap(c.capability); setForced(capability(c.capability)!.kind); setPicked(null); } if (c.text !== undefined) { setText(c.text); if (!c.capability) { setCap(null); setForced('auto'); } } if (c.params) setValues((s) => ({ ...s, ...c.params })); ui.set({ compose: null }); box.current?.focus(); }, [ui.compose]);
   const ready = (text.trim() || (att && (c.needs || c.id === 'language.chat'))) && !need && m && !busy;
-  const send = async () => { if (!ready) return; setBusy(true); const sent = await lab.send(text.trim(), { quality, capability: c.id, fetch: !have || !set }); setBusy(false); if (sent) { setText(''); setCap(null); setForced('auto'); } };
+  const send = async () => {
+    if (pipe) { if (pipeNeed || pipeMissing.length || busy || (!text.trim() && !pipe.from)) return; setBusy(true); const ok = await lab.runPipeline(pipe.id, text.trim(), att?.id); setBusy(false); if (ok) { setText(''); lab.attach(null); lab.toast({ title: `${pipe.name} started`, body: `${pipe.steps.length} steps. Each starts when the one before ends.` }); } return; }
+    if (!ready) return; setBusy(true);
+    const params = Object.fromEntries(Object.entries(mine).filter(([, v]) => v !== '' && v !== undefined && v !== null));
+    const sent = await lab.send(text.trim(), { quality, capability: c.id, fetch: missing.length > 0 || !set, params, model: picked ?? undefined });
+    setBusy(false); if (sent) { setText(''); setCap(null); if (!picked) setForced('auto'); }
+  };
   const bring = async (f: FileList | File[]) => { if (!f.length) return; setBusy(true); const got = await lab.bring(f); setBusy(false); if (got[0]) { lab.attach(got[0].id); if (got.length > 1) lab.toast({ title: `${got.length} files added to the library` }); } };
-  const time = way && m ? learned(c.id, m.id, quality) ?? usual(way, quality) : 0, size = (have ? 0 : m ? Math.max(0, m.size - (lab.downloads[m.id]?.done ?? 0)) : 0) + (set ? 0 : eng!.size);
+  const time = way && m ? learned(c.id, m.id, quality) ?? usual(way, quality) : 0, size = missing.reduce((t, x) => t + Math.max(0, (modelById(x)?.size ?? 0) - (lab.downloads[x]?.done ?? 0)), 0) + (set ? 0 : eng!.size);
+  const pill: Pill = picked ? 'other' : forced, insert = (tag: string) => { const el = box.current, at = el?.selectionStart ?? text.length, end = el?.selectionEnd ?? at, gap = at > 0 && !/\s$/.test(text.slice(0, at)) ? ' ' : ''; setText(text.slice(0, at) + gap + tag + ' ' + text.slice(end)); requestAnimationFrame(() => { el?.focus(); const n = at + gap.length + tag.length + 1; el?.setSelectionRange(n, n); }); };
+  const tasks = [...(picked ? usesOf(picked).map((u) => u.cap) : CAPABILITIES).map((x) => ({ value: x.id, label: x.label, does: x.does, group: KIND_LABEL[x.kind], kind: x.kind })), ...(picked ? [] : lab.pipelines.map((x) => ({ value: `pipe:${x.id}`, label: x.name, does: `${x.what}.${x.from ? ` Starts from ${x.from === 'image' ? 'a picture' : x.from === 'audio' ? 'a recording' : `a ${x.from}`}.` : ''} ${x.steps.length} steps.`, group: 'Pipelines' })))];
   return <form className={`composer k-${c.kind}`} data-over={over || undefined} onSubmit={(e) => { e.preventDefault(); void send(); }} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('text/asset'); if (id) lab.attach(id); else void bring(e.dataTransfer.files); }} onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void bring(e.clipboardData.files); } }}>
-    <div className="row spread wrap composer-top"><Seg label="What to make" value={forced} options={[['auto', 'Auto'], ...(['image', 'video', 'audio', '3d', 'language'] as const).map((k) => [k, KIND_LABEL[k], KIND_ICON[k]] as const)]} onChange={(k) => { setForced(k); setCap(null); }} /><Seg label="Quality" value={quality} options={[['draft', 'Draft'], ['quality', 'Quality'], ['maximum', 'Maximum']] as const} onChange={setQuality} /></div>
+    <div className="row spread wrap composer-top"><Seg<Pill> label="What to make" value={pill} options={[['auto', 'Auto'], ...KINDS.map((k) => [k, KIND_LABEL[k], KIND_ICON[k]] as const), ...(picked ? [['other', 'Other', 'models'] as const] : [])]} onChange={(k) => { if (k === 'other') return; setForced(k); setCap(null); setPicked(null); setPipe(null); }} /><Seg label="Quality" value={quality} options={[['draft', 'Draft'], ['quality', 'Quality'], ['maximum', 'Maximum']] as const} onChange={setQuality} /></div>
     {att && <div className="attached">{att.poster ? <img src={att.poster} alt="" width="34" height="34" /> : <Icon name={KIND_ICON[att.kind]} />}<span className="clip">Working from <strong>{att.name}</strong></span><IconButton label={`Stop using ${att.name}`} icon="close" onClick={() => lab.attach(null)} /></div>}
-    <div className="composer-box"><textarea ref={box} rows={2} value={text} aria-label="Describe what to make" placeholder={att ? (c.id === 'video.animate' ? 'What should move?' : 'What should happen with it?') : `${c.hint}…`} onChange={(e) => { setText(e.target.value); if (cap && e.target.value.length < 2 && !att) setCap(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
-      <input ref={file} type="file" multiple accept="image/png,image/jpeg,image/webp,video/*,audio/*,.glb" className="vh" tabIndex={-1} aria-label="Files to add" onChange={(e) => { void bring([...(e.target.files ?? [])]); e.target.value = ''; }} /><IconButton label="Add a file" icon="plus" onClick={() => file.current?.click()} /><IconButton label="Dictate" hint={p.keys.dictate} icon="mic" aria-pressed={ui.dictating} onClick={() => ui.set({ dictating: !ui.dictating })} /><button type="submit" className="go" aria-label={size ? `Download ${m?.name} and start` : c.label} disabled={!ready}><Icon name={size ? 'down' : 'send'} /></button></div>
-    <p className="plan" data-sure={plan.sure || undefined}><Tag kind={c.kind}>{c.label}</Tag>{m ? <span>{m.name} <span className="soft">{m.variant}</span></span> : <span className="bad">No model for this allows commercial use, and {projectName(lab.project)} is commercial</span>}{need ? <span className="soft">Choose a {need === 'image' ? 'picture' : need === 'audio' ? 'recording' : need} first: drop one here, or open the library</span> : size ? <span>Downloads {bytes(size)} first, then starts</span> : <span className="mono soft">about {span(time)}</span>}{!plan.sure && text && <span className="soft">Not sure? Pick a type above.</span>}
-      <select className="select small" aria-label="Change what this does" value={c.id} onChange={(e) => { setCap(e.target.value); setForced(capability(e.target.value)!.kind); }}>{CAPABILITIES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></p>
+    <div className="composer-box"><textarea ref={box} rows={2} value={text} aria-label="Describe what to make" placeholder={pipe ? (pipe.example ? `${pipe.example}…` : 'Words for the first step…') : att ? (c.id === 'video.animate' ? 'What should move?' : c.revises ? 'What should change? Everything else stays.' : 'What should happen with it?') : `${c.hint}…`} onChange={(e) => { setText(e.target.value); if (cap && e.target.value.length < 2 && !att && !picked) setCap(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
+      <input ref={file} type="file" multiple accept="image/png,image/jpeg,image/webp,video/*,audio/*,.glb" className="vh" tabIndex={-1} aria-label="Files to add" onChange={(e) => { void bring([...(e.target.files ?? [])]); e.target.value = ''; }} /><IconButton label="Add a file" icon="plus" onClick={() => file.current?.click()} /><IconButton label="Dictate" hint={p.keys.dictate} icon="mic" aria-pressed={ui.dictating} onClick={() => ui.set({ dictating: !ui.dictating })} /><button type="submit" className="go" aria-label={pipe ? `Run ${pipe.name}` : size ? `Download ${m?.name} and start` : c.label} disabled={pipe ? Boolean(pipeNeed || pipeMissing.length || busy || (!text.trim() && !pipe.from)) : !ready}><Icon name={size ? 'down' : 'send'} /></button></div>
+    {!pipe && way?.model === 'chatterbox-turbo' && <SpeechTags insert={insert} />}
+    {pipe ? <p className="plan" data-sure><Dropdown small wide label="Task" value={`pipe:${pipe.id}`} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); return; } setPipe(null); setCap(v); setForced(capability(v)!.kind); }} shown={<span className="tag">Pipeline: {pipe.name}</span>} />
+      <span className="soft">{pipe.steps.map((s) => labelOf(s.cap)).join(' → ')}</span>
+      {pipeNeed ? <span className="soft">Choose {pipeNeed === 'image' ? 'a picture' : pipeNeed === 'audio' ? 'a recording' : `a ${pipeNeed}`} first</span> : pipeMissing.length ? <span>Needs {pipeMissing.map((x) => modelById(x)?.name).join(', ')} first. <button type="button" className="link-btn" onClick={() => pipeMissing.forEach(lab.download)}>Download</button></span> : null}
+      <button type="button" className="link-btn" onClick={() => setPipe(null)}>Back to one task</button></p>
+    : <p className="plan" data-sure={plan.sure || undefined}><Dropdown small wide label="Task" value={c.id} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); setPicked(null); return; } setCap(v); if (!picked) setForced(capability(v)!.kind); }} shown={<Tag kind={c.kind}>{c.label}</Tag>} />
+      <ModelPick value={picked} way={way} cap={c} onChange={(id) => { setPicked(id); if (id) setCap(null); }} />
+      {!m ? <span className="bad">No model for this allows commercial use, and {projectName(lab.project)} is commercial</span> : need ? <span className="soft">Choose {need === 'image' ? 'a picture' : need === 'audio' ? 'a recording' : need === 'video' ? 'a video' : 'a 3D model'} first: drop one here, or open the library</span> : size ? <span>Downloads {bytes(size)} first, then starts</span> : <span className="mono soft">about {span(time)}</span>}{!plan.sure && text && <span className="soft">Not sure? Pick a type above.</span>}
+      {way && way.params.length > 0 && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide settings' : `Settings (${way.params.length})`}</button>}</p>}
+    {!pipe && open && way && <Settings way={way} values={mine} onChange={setting} onReset={() => setValues((s) => ({ ...s, [way.model]: {} }))} />}
   </form>;
+}
+
+/** Every model null runs, grouped by what it makes, with what it is good at and whether it is here. */
+function ModelPick({ value, way, cap, onChange }: { value: string | null; way?: Way; cap: Capability; onChange: (id: string | null) => void }) {
+  const lab = useLab(), runs = MODELS.filter((x) => engineOf(x.id) && usesOf(x.id).length);
+  const state = (id: string) => { const m = modelById(id)!, d = lab.downloads[id]; return lab.ready.has(id) ? <span className="side soft">Ready</span> : d && d.state !== 'paused' && d.state !== 'failed' ? <span className="side mono">{Math.round((100 * (d.done ?? 0)) / Math.max(1, m.size))}%</span> : <span className="side"><button type="button" className="btn small" data-tip={`Download ${m.name}, ${bytes(m.size)}`} onClick={(e) => { e.stopPropagation(); lab.download(id); }}>{bytes(m.size)}</button></span>; };
+  const auto = { value: '', label: 'Choose for me', does: way ? `Now: ${modelById(way.model)?.name}. null picks the best model that is ready for ${cap.label.toLowerCase()}.` : 'null picks the best model that is ready.' };
+  const choices = [auto, ...KINDS.flatMap((k) => runs.filter((x) => x.type === k).map((x) => ({ value: x.id, label: `${x.name} ${x.variant}`.trim(), does: x.does || usesOf(x.id).map((u) => u.way.does)[0], group: KIND_LABEL[k], kind: k, side: state(x.id) })))];
+  return <Dropdown small wide label="Model" value={value ?? ''} choices={choices} onChange={(v) => onChange(v || null)} shown={<span className="clip">{value ? 'Model: ' : ''}{way ? `${modelById(way.model)?.name ?? way.model}` : 'Model'}</span>} />;
+}
+
+/** The settings the chosen model really has, and nothing else. */
+function Settings({ way, values, onChange, onReset }: { way: Way; values: Record<string, unknown>; onChange: (k: string, v: unknown) => void; onReset: () => void }) {
+  const m = modelById(way.model);
+  return <fieldset className="settings"><legend className="row spread"><span>{m?.name} settings</span><button type="button" className="link-btn" onClick={onReset}>Reset</button></legend>
+    <p className="soft">{way.does}</p>
+    <div className="settings-grid">{way.params.map((x) => {
+      const v = values[x.id], help = x.help && <span className="soft help">{x.help}</span>;
+      if (x.kind === 'choice') return <div key={x.id}><label>{x.label}</label><Dropdown label={x.label} value={String(v ?? x.default)} onChange={(y) => onChange(x.id, y)} choices={x.options.map((o) => ({ value: o.value, label: o.label, does: o.does }))} />{help}</div>;
+      if (x.kind === 'number') return <div key={x.id}><Slider label={x.label} value={Number(v ?? x.default)} min={x.min} max={x.max} step={x.step} unit={x.unit ?? ''} onChange={(y) => onChange(x.id, y)} />{help}</div>;
+      if (x.kind === 'toggle') return <div key={x.id}><Switch label={x.label} hint={x.help} checked={Boolean(v ?? x.default)} onChange={(y) => onChange(x.id, y)} /></div>;
+      if (x.kind === 'seed') return <div key={x.id}><label htmlFor={`s-${x.id}`}>{x.label}</label><input id={`s-${x.id}`} className="input mono" inputMode="numeric" placeholder="New each time" value={String(v ?? '')} onChange={(e) => onChange(x.id, e.target.value.replace(/\D/g, ''))} />{help}</div>;
+      return <div key={x.id} className="wide"><label htmlFor={`s-${x.id}`}>{x.label}</label><textarea id={`s-${x.id}`} className="input" rows={x.lines ?? 2} placeholder={x.placeholder} value={String(v ?? '')} onChange={(e) => onChange(x.id, e.target.value)} />{help}</div>;
+    })}</div></fieldset>;
+}
+
+/** The sounds and moods Chatterbox understands, to put in the text where they should happen. */
+function SpeechTags({ insert }: { insert: (tag: string) => void }) {
+  return <div className="tags-help"><p className="soft">Put a tag where it should happen. Sounds are made at that point: <span className="mono">That was close [laugh] really close.</span> Moods change how the words after them are said: <span className="mono">[whispering] Do not wake the baby.</span></p>
+    <div className="row wrap" role="group" aria-label="Sounds">{SPEECH_TAGS.sounds.map(([tag, what]) => <button key={tag} type="button" className="chip" data-tip={`Makes ${what}`} onClick={() => insert(tag)}>{tag}</button>)}</div>
+    <div className="row wrap" role="group" aria-label="Moods">{SPEECH_TAGS.styles.map(([tag, what]) => <button key={tag} type="button" className="chip" data-tip={`Says the words after it ${what}`} onClick={() => insert(tag)}>{tag}</button>)}</div></div>;
 }
 
 // ------------------------------------------------------------------ stage

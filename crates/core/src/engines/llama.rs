@@ -8,6 +8,24 @@ use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::process::Child;
 
+const REVISE: &str = "You change texts. Apply only the change that is asked for. Keep every other word, line break and punctuation mark exactly as it is. Reply with the whole changed text and nothing else.";
+
+/// What the language model knows about the app it lives in, so it can say which model to use, and never claims that it cannot make pictures.
+fn about_null(core: &Core) -> String {
+    let tags = crate::capabilities::speech_tags();
+    let list = |k: &str| tags[k].as_array().into_iter().flatten().filter_map(|t| t[0].as_str()).collect::<Vec<_>>().join(" ");
+    format!(
+        "You are the writing helper inside null, a desktop studio that makes pictures, video, sound, speech, music and 3D models on this computer's own graphics card. Answer plainly and briefly, in short paragraphs, without markdown tables.\n\
+         You only write text yourself. When someone asks for a picture, a video, a sound, a song or a 3D model, do not say that you cannot: tell them to type the request into the prompt box, or choose the task above it, and null will make it. If it helps, suggest the words to use.\n\
+         What null can do, and which model to choose:{}\n\
+         For speech with sounds and moods, Chatterbox Turbo understands these tags in the text. Sounds: {}. Ways of speaking: {}. Example: \"Well [sigh] I suppose we try again [chuckle].\" Qwen3-TTS instead takes a line that says how to speak, such as \"slowly and warmly\".\n\
+         Every task has Draft, Quality and Maximum. Draft is quickest. Results that exist can be changed with the Edit, Change a video, Change a sound, Change a 3D model and Change a text tasks, which keep everything that is not asked to change.",
+        crate::capabilities::guide(|m| core.downloads.ready(m)),
+        list("sounds"),
+        list("styles")
+    )
+}
+
 pub struct Llama {
     child: Child,
     port: u16,
@@ -65,8 +83,15 @@ impl Llama {
 
     pub async fn run(&mut self, core: &Core, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
         let mut turns = task.params.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
-        turns.insert(0, json!({"role": "system", "content": task.params.get("system").and_then(Value::as_str).unwrap_or("You are the writing helper in null, a studio for pictures, video, sound and 3D. Answer plainly and briefly. Use short paragraphs, and no markdown tables.")}));
-        let mut content = vec![json!({"type": "text", "text": task.job.prompt})];
+        let revising = task.job.capability == "language.revise";
+        let system = if revising { REVISE.to_string() } else { task.params.get("system").and_then(Value::as_str).map(String::from).unwrap_or_else(|| about_null(core)) };
+        turns.insert(0, json!({"role": "system", "content": system}));
+        let asked = if revising {
+            format!("Change: {}\n\nText:\n{}", task.job.prompt, task.params.get("text").and_then(Value::as_str).unwrap_or_default())
+        } else {
+            task.job.prompt.clone()
+        };
+        let mut content = vec![json!({"type": "text", "text": asked})];
         if let Some((a, path)) = task.source.as_ref().filter(|s| s.0.kind == "image") {
             // a picture larger than this only costs time
             let small = crate::assets::shrink(path, 1024).map_err(|e| Trouble::Input(format!("{} could not be read: {e}", a.name)))?;
@@ -80,7 +105,7 @@ impl Llama {
             _ => 1200,
         });
         let think = task.params.get("think").and_then(Value::as_bool).unwrap_or(false);
-        let body = json!({"messages": turns, "stream": true, "max_tokens": limit, "temperature": 0.7, "top_p": 0.9, "seed": task.job.seed, "chat_template_kwargs": {"enable_thinking": think}});
+        let body = json!({"messages": turns, "stream": true, "max_tokens": limit, "temperature": task.params.get("temperature").and_then(Value::as_f64).unwrap_or(if revising { 0.2 } else { 0.7 }), "top_p": 0.9, "seed": task.job.seed, "chat_template_kwargs": {"enable_thinking": think}});
         let res = tokio::select! {
             x = core.http.post(self.url("v1/chat/completions")).json(&body).send() => x?,
             _ = r.cancel.cancelled() => return Err(Trouble::Stopped),
@@ -114,7 +139,11 @@ impl Llama {
 
     /// One short answer, with no waiting jobs involved.
     pub async fn ask(&self, core: &Core, system: &str, text: &str) -> Result<String> {
-        let body = json!({"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "temperature": 0.0, "max_tokens": 60 + text.len() / 2, "chat_template_kwargs": {"enable_thinking": false}});
+        self.ask_for(core, system, text, 60 + text.len() as u32 / 2, 0.0).await
+    }
+    /// One answer of at most `max` tokens.
+    pub async fn ask_for(&self, core: &Core, system: &str, text: &str, max: u32, temperature: f32) -> Result<String> {
+        let body = json!({"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "temperature": temperature, "max_tokens": max, "chat_template_kwargs": {"enable_thinking": false}});
         let v: Value = core.http.post(self.url("v1/chat/completions")).json(&body).timeout(Duration::from_secs(20)).send().await?.error_for_status()?.json().await?;
         Ok(v["choices"][0]["message"]["content"].as_str().unwrap_or_default().trim().to_string())
     }

@@ -29,7 +29,30 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onChange }
   const id = useId();
   return <div><div className="row spread"><label htmlFor={id}>{label}</label><output className="mono" htmlFor={id}>{value}{unit}</output></div><input id={id} className="slider" type="range" min={min} max={max} step={step} value={value} style={{ '--v': `${((value - min) / (max - min)) * 100}%` } as CSSProperties} onChange={(e) => onChange(Number(e.target.value))} /></div>;
 }
-export const Select = ({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) => <select className="select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select>;
+/** One choice in a dropdown. `does` is a short line under it; `group` puts it under a heading. */
+export interface Choice { value: string; label: string; does?: string; group?: string; side?: ReactNode; off?: boolean; kind?: Kind }
+/** A dropdown of our own: headings, a line of explanation per choice, search for long lists, and full keyboard use. */
+export function Dropdown({ label, value, choices, onChange, small, wide, shown }: { label: string; value: string; choices: Choice[]; onChange: (v: string) => void; small?: boolean; wide?: boolean; shown?: ReactNode }) {
+  const id = useId(), anchor = `--d${id.replace(/[^a-z0-9]/gi, '')}`, box = useRef<HTMLDivElement>(null), [q, setQ] = useState(''), [at, setAt] = useState(0), now = choices.find((c) => c.value === value);
+  const list = choices.filter((c) => !q || `${c.label} ${c.does ?? ''} ${c.group ?? ''}`.toLowerCase().includes(q.toLowerCase())), many = choices.length > 9;
+  const pick = (c?: Choice) => { if (!c || c.off) return; onChange(c.value); box.current?.hidePopover(); };
+  const keys = (e: React.KeyboardEvent) => {
+    const move = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (move) { e.preventDefault(); setAt((i) => (i + move + list.length) % Math.max(1, list.length)); return; }
+    if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); setAt(e.key === 'Home' ? 0 : list.length - 1); }
+    if (e.key === 'Enter') { e.preventDefault(); pick(list[at]); }
+  };
+  // the highlighted choice is announced: focus follows it, or with the search box focused, the box points at it
+  useEffect(() => { const el = box.current?.querySelector<HTMLElement>(`[data-i="${at}"]`); el?.scrollIntoView({ block: 'nearest' }); if (el && box.current?.matches(':popover-open') && document.activeElement?.getAttribute('role') === 'option') el.focus(); }, [at]);
+  let group: string | undefined;
+  return <><button type="button" className={`select drop ${small ? 'small' : ''}`} aria-haspopup="listbox" aria-label={`${label}: ${now?.label ?? ''}`} data-tip={now?.does} popoverTarget={id} style={{ anchorName: anchor } as CSSProperties}>{shown ?? <span className="clip">{now?.label ?? label}</span>}<i aria-hidden="true" /></button>
+    <div id={id} ref={box} popover="auto" className={`menu drop-list ${wide ? 'wide' : ''}`} style={{ positionAnchor: anchor } as CSSProperties} onKeyDown={keys} onToggle={(e) => { if (e.newState === 'open') { setQ(''); const i = Math.max(0, choices.findIndex((c) => c.value === value)); setAt(i); setTimeout(() => (box.current?.querySelector(many ? 'input' : '[aria-selected=true]') as HTMLElement | null)?.focus(), 0); } }}>
+      {many && <input className="input" role="combobox" aria-expanded="true" aria-controls={`${id}-l`} aria-activedescendant={list[at] ? `${id}-o${at}` : undefined} aria-label={`Search ${label}`} placeholder="Search" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }} />}
+      <div role="listbox" id={`${id}-l`} aria-label={label} tabIndex={-1}>{list.map((c, i) => { const head = c.group !== group ? (group = c.group) : undefined; return <div key={c.value} role="presentation">{head && <p className="drop-head">{head}</p>}
+        <div role="option" id={`${id}-o${i}`} tabIndex={-1} data-i={i} aria-selected={c.value === value} aria-disabled={c.off || undefined} className={`${i === at ? 'at' : ''} ${c.kind ? `k-${c.kind}` : ''}`} onPointerMove={() => i !== at && setAt(i)} onClick={() => pick(c)}><span className="grow"><span className="drop-label">{c.label}</span>{c.does && <span className="drop-does">{c.does}</span>}</span>{c.side}</div></div>; })}
+        {!list.length && <p className="soft drop-head">Nothing matches “{q}”.</p>}</div></div></>;
+}
+export const Select = ({ label, value, options, onChange }: { label: string; value: string; options: readonly (readonly [string, string])[]; onChange: (v: string) => void }) => <Dropdown label={label} value={value} onChange={onChange} choices={options.map(([v, l]) => ({ value: v, label: l }))} />;
 export const Tag = ({ kind, children }: { kind: Kind; children?: ReactNode }) => <span className={`tag k-${kind}`}>{children ?? KIND_LABEL[kind]}</span>;
 
 // ------------------------------------------------------------------ progress

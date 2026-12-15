@@ -14,6 +14,7 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
@@ -136,21 +137,33 @@ impl Core {
         self.db.get("projects", id).ok().flatten()
     }
 
-    /// Chooses the model: the one asked for, or the best that is ready and whose licence allows the work.
-    fn choose(&self, cap: &'static Capability, ask: &Ask, quality: &str, commercial: bool) -> Result<&'static Way, Refusal> {
-        let allowed = |w: &&Way| !commercial || REGISTRY.model(&w.model).is_some_and(|m| m.licence != "noncommercial");
+    /// Whether everything a way needs is here: its models, and an engine that is new enough.
+    pub fn way_ready(&self, w: &Way) -> bool {
+        w.models().all(|m| self.downloads.ready(m)) && self.installer.ready(w.engine) && w.engine_version.as_deref().is_none_or(|v| self.installer.at_least(w.engine, v))
+    }
+
+    /// Chooses the model: the one asked for, the one that made the source, or the best that is ready and whose licence allows the work.
+    fn choose(&self, cap: &'static Capability, ask: &Ask, quality: &str, commercial: bool, source: Option<&Asset>) -> Result<&'static Way, Refusal> {
+        let allowed = |w: &&Way| !commercial || w.models().all(|m| REGISTRY.model(m).is_some_and(|m| m.licence != "noncommercial"));
         if let Some(id) = &ask.model {
             let Some(w) = cap.ways.iter().find(|w| w.model == *id) else {
                 return bad(format!("{id} cannot do this. Choose from: {}.", cap.ways.iter().map(|w| w.model.as_str()).collect::<Vec<_>>().join(", ")));
             };
             return if allowed(&w) { Ok(w) } else { bad("This project is commercial, and that model is for personal use only.") };
         }
+        // a change is made by the model that made the original, when it can do it
+        let made_by = source.and_then(|s| s.recipe.as_ref()).and_then(|r| r["model"].as_str());
+        if cap.revises
+            && let Some(w) = cap.ways.iter().filter(allowed).find(|w| Some(w.model.as_str()) == made_by)
+        {
+            return Ok(w);
+        }
         let mut ways: Vec<&Way> = cap.ways.iter().filter(allowed).collect();
         if quality == "draft" {
-            ways.reverse(); // the lightest first
+            ways.sort_by_key(|w| !w.draft); // the quick one first
         }
-        let ready = ways.iter().find(|w| self.downloads.ready(&w.model)).copied();
-        ready.or(cap.ways.iter().find(allowed)).ok_or_else(|| Refusal::Bad("No model with a commercial licence can do this yet.".into()))
+        let ready = ways.iter().find(|w| self.way_ready(w)).copied();
+        ready.or(ways.first().copied()).ok_or_else(|| Refusal::Bad("No model with a commercial licence can do this yet.".into()))
     }
 
     pub fn enqueue(self: &Arc<Self>, ask: Ask, agent: Option<(String, String)>) -> Result<Job, Refusal> {
@@ -172,7 +185,10 @@ impl Core {
             Some(id) => Some(self.asset(id)?.filter(|a| a.deleted_at.is_none()).ok_or_else(|| Refusal::Bad("The file to start from is not in the library.".into()))?),
             None => None,
         };
-        if let Some(needs) = &cap.needs
+        if cap.needs.as_deref() == Some("text") && ask.params.get("text").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+            return bad("Choose the text to change.");
+        }
+        if let Some(needs) = cap.needs.as_ref().filter(|n| *n != "text")
             && source.as_ref().is_none_or(|a| a.kind != *needs)
         {
             return bad(format!(
@@ -181,6 +197,7 @@ impl Core {
                 match needs.as_str() {
                     "image" => "a picture",
                     "video" => "a video",
+                    "3d" => "a 3D model",
                     _ => "a recording",
                 }
             ));
@@ -192,18 +209,29 @@ impl Core {
                 return bad("Describe what to make.");
             }
         }
-        let way = self.choose(cap, &ask, &quality, ask.commercial.unwrap_or(false) || home.commercial)?;
+        let way = self.choose(cap, &ask, &quality, ask.commercial.unwrap_or(false) || home.commercial, source.as_ref())?;
         let model = REGISTRY.model(&way.model).ok_or_else(|| anyhow!("unknown model {}", way.model))?;
-        let seed = ask.seed.unwrap_or_else(|| rand::random_range(10_000..100_000));
-        let settings = capabilities::settle(cap, way, &quality, &prompt, seed, &ask.params);
+        let from_seed = ask.params.get("seed").and_then(|v| v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()));
+        // a 3D model is rebuilt the way it was first built
+        let old_seed = source.as_ref().filter(|_| cap.id == "3d.revise").and_then(|s| s.recipe.as_ref()?["params"]["seed"].as_u64());
+        let seed = ask.seed.or(from_seed).or(old_seed).unwrap_or_else(|| rand::random_range(10_000..100_000));
+        let mut settings = capabilities::settle(cap, way, &quality, &prompt, seed, &ask.params).map_err(Refusal::Bad)?;
+        if let Some(text) = ask.params.get("text").filter(|_| cap.needs.as_deref() == Some("text")) {
+            settings.insert("text".into(), text.clone());
+        }
         capabilities::check(&settings).map_err(Refusal::Bad)?;
 
-        let (bytes, engine) = (self.downloads.missing(&way.model), Some(way.engine).filter(|e| !self.installer.ready(*e)));
-        if bytes > 0 || engine.is_some() || !self.downloads.ready(&way.model) {
+        let missing: Vec<&str> = way.models().filter(|m| !self.downloads.ready(m)).collect();
+        let old = way.engine_version.as_deref().is_some_and(|v| self.installer.ready(way.engine) && !self.installer.at_least(way.engine, v));
+        let engine = Some(way.engine).filter(|e| !self.installer.ready(*e) || old);
+        if !missing.is_empty() || engine.is_some() {
+            let bytes: u64 = missing.iter().map(|m| self.downloads.missing(m)).sum();
             if !ask.fetch {
-                return Err(Refusal::Missing { model, bytes, engine, engine_bytes: engine.map(|e| self.installer.size(e)).unwrap_or(0) });
+                let first = missing.first().and_then(|m| REGISTRY.model(m)).unwrap_or(model);
+                return Err(Refusal::Missing { model: first, bytes, engine, engine_bytes: engine.map(|e| self.installer.size(e)).unwrap_or(0) });
             }
-            self.downloads.want(self, std::slice::from_ref(&model.id)).map_err(|e| Refusal::Bad(e.to_string()))?;
+            let ids: Vec<String> = missing.iter().map(|m| m.to_string()).collect();
+            self.downloads.want(self, &ids).map_err(|e| Refusal::Bad(e.to_string()))?;
             if let Some(e) = engine {
                 self.installer.install(self, e);
             }
@@ -340,8 +368,10 @@ impl Core {
     fn mark_waiting(&self) {
         let queued: Vec<Job> = self.jobs.lock().list.iter().filter(|j| j.state == JobState::Queued).cloned().collect();
         for j in queued {
-            let engine = engine_of(&j).filter(|e| !self.installer.ready(*e)).map(|e| format!("engine:{}", e.id()));
-            let waiting = if self.downloads.ready(&j.model_id) { engine } else { Some(format!("model:{}", j.model_id)) };
+            let Some(way) = way_of(&j) else { continue };
+            let old = way.engine_version.as_deref().is_some_and(|v| !self.installer.at_least(way.engine, v));
+            let engine = Some(way.engine).filter(|e| !self.installer.ready(*e) || old).map(|e| format!("engine:{}", e.id()));
+            let waiting = way.models().find(|m| !self.downloads.ready(m)).map(|m| format!("model:{m}")).or(engine);
             if waiting != j.waiting {
                 self.change(&j.id, |j| j.waiting = waiting);
             }
@@ -403,8 +433,16 @@ impl Core {
         let result = {
             let mut lane = self.lane.lock().await;
             let work = async {
-                let task = self.prepare(&job)?;
+                let mut task = self.prepare(&job)?;
                 let engine = engine_of(&job).ok_or_else(|| anyhow!("no engine can do this"))?;
+                if job.capability == "audio.song" && task.params.get("lyrics").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
+                    reporter.phase("lyrics", 0.0, 0.0);
+                    let words = lane.ask(&self, WRITER, LYRICIST, &job.prompt, 700).await?;
+                    task.params.insert("lyrics".into(), json!(words.trim()));
+                    self.change(&job.id, |j| {
+                        j.params.insert("lyrics".into(), json!(words.trim()));
+                    });
+                }
                 lane.run(&self, engine, &task, &reporter).await
             };
             tokio::select! {
@@ -430,7 +468,16 @@ impl Core {
         }
         let source = match &job.source {
             Some(id) => {
-                let a = self.asset(id)?.ok_or_else(|| Trouble::Input("The file to start from was deleted.".into()))?;
+                let mut a = self.asset(id)?.ok_or_else(|| Trouble::Input("The file to start from was deleted.".into()))?;
+                // a 3D model is changed through the picture it was made from
+                if cap.id == "3d.revise" {
+                    a = a
+                        .from
+                        .as_ref()
+                        .and_then(|f| self.asset(f).ok().flatten())
+                        .filter(|p| p.kind == "image")
+                        .ok_or_else(|| Trouble::Input("This model was not made from a picture in the library, so it cannot be changed this way.".into()))?;
+                }
                 let p = self.asset_path(&a);
                 if !p.exists() {
                     return Err(Trouble::Input(format!("The file of “{}” is missing from the library folder.", a.name)));
@@ -439,6 +486,9 @@ impl Core {
             }
             None => None,
         };
+        if let Some((a, _)) = &source {
+            fit_to(cap, &mut params, a);
+        }
         Ok(Task { job: job.clone(), params, workflow, source })
     }
 
@@ -483,13 +533,55 @@ impl Core {
             "image.cutout" => ("Cut out", "cut out"),
             "video.animate" => ("Animated", "moving"),
             "video.interpolate" => ("Smoothed", "smooth"),
+            "video.revise" | "audio.revise" => ("Changed", "changed"),
             "3d.create" => ("Made 3D", "model"),
+            "3d.revise" => ("Changed", "changed"),
             _ => ("", ""),
         };
+        let mut how = how.to_string();
+        if job.capability == "image.edit"
+            && job.params.get("keep").and_then(Value::as_bool).unwrap_or(true)
+            && let Some(s) = &source
+        {
+            let (original, edited) = (self.asset_path(s), made.path.clone());
+            match tokio::task::spawn_blocking(move || crate::assets::keep_rest(&original, &edited)).await? {
+                Ok(share) if share < 1.0 => how = format!("Edited, {:.0}% changed", (share * 100.0).max(1.0)),
+                Ok(_) => {}
+                Err(e) => tracing::warn!("the rest of the picture was not kept: {e:#}"),
+            }
+        }
         let name = match &source {
             Some(s) if !after.is_empty() => format!("{}, {after}", s.name),
             _ => short(&job.title),
         };
+        // a changed 3D model: the changed picture is kept too, so the next change starts from it
+        let mut from = job.source.clone();
+        let mut thumb = source.as_ref().filter(|_| job.kind == "3d").and_then(|s| s.thumb.clone());
+        if let Some(pic) = made.meta.get("picture").and_then(Value::as_str).map(PathBuf::from).filter(|p| p.exists()) {
+            let made_pic = crate::assets::Made { path: pic, kind: "image".into(), meta: Value::Null, text: None };
+            let info = Asset {
+                name: format!("{name}, picture"),
+                prompt: job.prompt.clone(),
+                model: REGISTRY.model("flux-3-klein").map(|m| m.name.clone()).unwrap_or_default(),
+                seed: job.seed,
+                project: job.project.clone(),
+                agent: job.agent.clone(),
+                from: job.source.clone(),
+                how: Some("Changed picture".into()),
+                licence: strictest(
+                    REGISTRY.model("flux-3-klein").map(|m| m.licence.as_str()).unwrap_or("open"),
+                    source.as_ref().map(|s| s.licence.as_str()).unwrap_or("open"),
+                )
+                .into(),
+                ..Default::default()
+            };
+            match self.keep(made_pic, info).await {
+                Ok(p) => {
+                    (from, thumb) = (Some(p.id.clone()), p.thumb.clone());
+                }
+                Err(e) => tracing::warn!("the changed picture was not kept: {e:#}"),
+            }
+        }
         let info = Asset {
             name,
             prompt: job.prompt.clone(),
@@ -498,13 +590,15 @@ impl Core {
             ms: util::now() - started,
             project: job.project.clone(),
             agent: job.agent.clone(),
-            from: job.source.clone(),
-            thumb: source.as_ref().filter(|_| job.kind == "3d").and_then(|s| s.thumb.clone()),
-            how: Some(how.to_string()).filter(|s| !s.is_empty()),
+            from,
+            thumb,
+            how: Some(how).filter(|s| !s.is_empty()),
             // a result is only as free as the least free thing it was made from
             licence: strictest(model.map(|m| m.licence.as_str()).unwrap_or("open"), source.as_ref().map(|s| s.licence.as_str()).unwrap_or("open")).into(),
             tags: if job.capability == "image.cutout" { vec!["cut-out".into()] } else { vec![] },
-            recipe: Some(json!({"capability": job.capability, "model": job.model_id, "quality": job.quality, "params": job.params, "null": env!("CARGO_PKG_VERSION")})),
+            recipe: Some(
+                json!({"capability": job.capability, "model": job.model_id, "quality": job.quality, "params": job.params, "parts": made.meta.get("parts"), "null": env!("CARGO_PKG_VERSION")}),
+            ),
             ..Default::default()
         };
         Ok(Done { asset: Some(self.keep(made, info).await?), ..Default::default() })
@@ -662,6 +756,62 @@ struct Done {
     asset: Option<Asset>,
     text: Option<String>,
     output: Option<Value>,
+}
+
+/// Writes words for songs.
+const WRITER: &str = "qwen3.5-4b";
+const LYRICIST: &str = "Write song lyrics for the description you are given. Use short lines that can be sung, in the language of the description. Mark the parts with [verse], [chorus] and [bridge] on their own lines. Two verses and a chorus are enough. Reply with the lyrics only.";
+
+fn way_of(j: &Job) -> Option<&'static Way> {
+    capabilities::capability(&j.capability)?.ways.iter().find(|w| w.model == j.model_id)
+}
+
+/// Settings that follow from the file a job starts from: its length, its shape, its words.
+fn fit_to(cap: &Capability, p: &mut crate::types::Params, a: &Asset) {
+    let recipe = a.recipe.clone().unwrap_or(Value::Null);
+    let old = &recipe["params"];
+    match cap.id.as_str() {
+        "video.revise" => {
+            // the model takes 4n+1 frames, and the clip keeps its shape
+            let frames = ((a.seconds.unwrap_or(2.0) * 24.0) as u64).clamp(9, 121);
+            p.insert("frames".into(), json!((frames - 1) / 4 * 4 + 1));
+            if a.height > a.width {
+                let (w, h) = (p["width"].clone(), p["height"].clone());
+                p.insert("width".into(), h);
+                p.insert("height".into(), w);
+            }
+        }
+        "audio.revise" => {
+            p.insert("seconds".into(), json!(a.seconds.unwrap_or(10.0).clamp(1.0, 180.0)));
+            // the change is described on top of what it was
+            let then = old["prompt"].as_str().unwrap_or(&a.prompt);
+            let now = p.get("prompt").and_then(Value::as_str).unwrap_or_default().to_string();
+            p.insert("prompt".into(), json!(if then.is_empty() { now } else { format!("{then}, {now}") }));
+            if p.get("lyrics").and_then(Value::as_str).is_none_or(str::is_empty) {
+                p.insert("lyrics".into(), old.get("lyrics").cloned().unwrap_or(json!("[Instrumental]")));
+            }
+            // speech: the worker needs the old sentences and voice
+            for k in ["voice", "language", "style", "speed", "temperature", "sample"] {
+                if let Some(v) = old.get(k).filter(|_| !p.contains_key(k)) {
+                    p.insert(k.into(), v.clone());
+                }
+            }
+            p.insert("parts".into(), recipe["parts"].clone());
+            p.insert("before".into(), json!(a.text.clone().unwrap_or_default()));
+        }
+        "video.interpolate" => {
+            let times = p.get("times").and_then(Value::as_u64).unwrap_or(2);
+            p.insert("fps".into(), json!(24 * times));
+        }
+        "3d.revise" => {
+            for k in ["triangles", "texture"] {
+                if let Some(v) = old.get(k) {
+                    p.entry(k).or_insert(v.clone());
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn engine_of(j: &Job) -> Option<Engine> {

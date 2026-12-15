@@ -1,703 +1,2472 @@
-[
- {
-  "id": "image.generate",
-  "kind": "image",
-  "label": "Make an image",
-  "hint": "A reading room in morning light",
-  "vramMb": 7300,
-  "does": "Makes a picture from words.",
-  "ways": [
-   {
-    "model": "z-image-turbo",
-    "engine": "comfy",
-    "workflow": "image.generate@z-image-turbo",
-    "settings": {
-     "draft": {
-      "steps": 5,
-      "pixels": 589824
-     },
-     "quality": {
-      "steps": 8,
-      "pixels": 1048576
-     },
-     "maximum": {
-      "steps": 10,
-      "pixels": 1638400
-     }
-    },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 5000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 10500,
-      "label": "Weaving the image",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "decode",
-      "ms": 1600,
-      "label": "Finishing",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 400,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
+{
+ "tags": {
+  "sounds": [
+   [
+    "[laugh]",
+    "a laugh"
+   ],
+   [
+    "[chuckle]",
+    "a quiet laugh"
+   ],
+   [
+    "[sigh]",
+    "a sigh"
+   ],
+   [
+    "[gasp]",
+    "a gasp"
+   ],
+   [
+    "[groan]",
+    "a groan"
+   ],
+   [
+    "[cough]",
+    "a cough"
+   ],
+   [
+    "[sniff]",
+    "a sniff"
+   ],
+   [
+    "[clear throat]",
+    "clears the throat"
+   ],
+   [
+    "[shush]",
+    "a shush"
+   ],
+   [
+    "[crying]",
+    "crying"
+   ]
   ],
-  "needs": null
+  "styles": [
+   [
+    "[happy]",
+    "happily"
+   ],
+   [
+    "[angry]",
+    "angrily"
+   ],
+   [
+    "[sarcastic]",
+    "sarcastically"
+   ],
+   [
+    "[surprised]",
+    "surprised"
+   ],
+   [
+    "[fear]",
+    "afraid"
+   ],
+   [
+    "[whispering]",
+    "in a whisper"
+   ],
+   [
+    "[dramatic]",
+    "dramatically"
+   ],
+   [
+    "[narration]",
+    "like a narrator"
+   ],
+   [
+    "[advertisement]",
+    "like an advert"
+   ]
+  ]
  },
- {
-  "id": "image.edit",
-  "kind": "image",
-  "label": "Edit an image",
-  "hint": "Make the fabric violet",
-  "does": "Changes a picture from words and keeps the rest as it is.",
-  "needs": "image",
-  "vramMb": 7000,
-  "ways": [
-   {
-    "model": "flux-2-klein-4b",
-    "engine": "comfy",
-    "workflow": "image.edit@flux-2-klein-4b",
-    "settings": {
-     "draft": {
-      "megapixels": 0.6
+ "capabilities": [
+  {
+   "id": "image.generate",
+   "kind": "image",
+   "label": "Make an image",
+   "hint": "A reading room in morning light",
+   "does": "Makes a picture from words.",
+   "needs": null,
+   "vramMb": 7300,
+   "ways": [
+    {
+     "model": "z-image-turbo",
+     "engine": "comfy",
+     "does": "Photographs and realistic scenes, fast. The best first choice.",
+     "workflow": "image.generate@z-image-turbo",
+     "settings": {
+      "draft": {
+       "steps": 5,
+       "pixels": 589824
+      },
+      "quality": {
+       "steps": 8,
+       "pixels": 1048576
+      },
+      "maximum": {
+       "steps": 10,
+       "pixels": 1638400
+      }
      },
-     "quality": {},
-     "maximum": {
-      "megapixels": 1.5,
-      "steps": 6
-     }
+     "params": [
+      {
+       "id": "shape",
+       "label": "Shape",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "From the words",
+         "does": "square unless the words say wide, tall or portrait"
+        },
+        {
+         "value": "square",
+         "label": "Square",
+         "does": "1:1"
+        },
+        {
+         "value": "portrait",
+         "label": "Portrait",
+         "does": "2:3, for people and posters"
+        },
+        {
+         "value": "landscape",
+         "label": "Landscape",
+         "does": "3:2, like a photo"
+        },
+        {
+         "value": "wide",
+         "label": "Wide",
+         "does": "16:9, for screens"
+        },
+        {
+         "value": "tall",
+         "label": "Tall",
+         "does": "9:16, for phones"
+        }
+       ],
+       "default": "",
+       "help": "“Wide” or “portrait” in the prompt also chooses it."
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 4,
+       "max": 16,
+       "step": 1,
+       "default": 8,
+       "unit": "",
+       "help": "More steps add a little detail."
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 5000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 10500,
+       "label": "Weaving the image",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1600,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 7000,
-      "label": "Loading into memory",
-      "bar": "estimated"
+    {
+     "model": "flux-3-klein",
+     "engine": "comfy",
+     "does": "Follows long, exact descriptions best: how many of something, where things are, characters and styles.",
+     "workflow": "image.generate@flux-3-klein",
+     "settings": {
+      "draft": {
+       "steps": 10,
+       "pixels": 589824
+      },
+      "quality": {
+       "steps": 16,
+       "pixels": 1048576
+      },
+      "maximum": {
+       "steps": 20,
+       "pixels": 1638400
+      }
      },
-     {
-      "id": "generate",
-      "ms": 9000,
-      "label": "Changing the image",
-      "bar": "exact",
-      "unit": "steps"
+     "params": [
+      {
+       "id": "shape",
+       "label": "Shape",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "From the words",
+         "does": "square unless the words say wide, tall or portrait"
+        },
+        {
+         "value": "square",
+         "label": "Square",
+         "does": "1:1"
+        },
+        {
+         "value": "portrait",
+         "label": "Portrait",
+         "does": "2:3, for people and posters"
+        },
+        {
+         "value": "landscape",
+         "label": "Landscape",
+         "does": "3:2, like a photo"
+        },
+        {
+         "value": "wide",
+         "label": "Wide",
+         "does": "16:9, for screens"
+        },
+        {
+         "value": "tall",
+         "label": "Tall",
+         "does": "9:16, for phones"
+        }
+       ],
+       "default": "",
+       "help": "“Wide” or “portrait” in the prompt also chooses it."
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 8,
+       "max": 28,
+       "step": 1,
+       "default": 16,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 24000,
+       "label": "Weaving the image",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1600,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "image.edit",
+   "kind": "image",
+   "label": "Edit an image",
+   "hint": "Make the fabric violet",
+   "does": "Changes one thing in a picture and keeps the rest as it was.",
+   "needs": "image",
+   "vramMb": 7000,
+   "ways": [
+    {
+     "model": "flux-3-klein",
+     "engine": "comfy",
+     "does": "The best editor: understands what to change and where, and leaves the rest alone.",
+     "workflow": "image.edit@flux-3-klein",
+     "settings": {
+      "draft": {
+       "steps": 10,
+       "megapixels": 0.6
+      },
+      "quality": {
+       "steps": 16
+      },
+      "maximum": {
+       "steps": 20,
+       "megapixels": 1.5
+      }
      },
-     {
-      "id": "decode",
-      "ms": 1500,
-      "label": "Finishing",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 400,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "image.upscale",
-  "kind": "image",
-  "label": "Upscale",
-  "hint": "Four times larger",
-  "does": "Makes a picture four times as wide and high.",
-  "needs": "image",
-  "vramMb": 3000,
-  "ways": [
-   {
-    "model": "real-esrgan",
-    "engine": "comfy",
-    "workflow": "image.upscale@real-esrgan",
-    "settings": {
-     "draft": {
-      "scale": 0.5
-     }
+     "params": [
+      {
+       "id": "keep",
+       "label": "Keep everything else exactly",
+       "kind": "toggle",
+       "default": true,
+       "help": "After the change, null copies back every part of the picture that was not meant to change, pixel for pixel."
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 8,
+       "max": 28,
+       "step": 1,
+       "default": 16,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 24000,
+       "label": "Changing the image",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1600,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 600,
-      "label": "Loading into memory",
-      "bar": "estimated"
+    {
+     "model": "flux-2-klein-4b",
+     "engine": "comfy",
+     "does": "Quicker, and its licence allows any commercial use.",
+     "workflow": "image.edit@flux-2-klein-4b",
+     "settings": {
+      "draft": {
+       "megapixels": 0.6
+      },
+      "quality": {},
+      "maximum": {
+       "megapixels": 1.5,
+       "steps": 6
+      }
      },
-     {
-      "id": "generate",
-      "ms": 7000,
-      "label": "Sharpening tiles",
-      "bar": "exact",
-      "unit": "tiles"
+     "params": [
+      {
+       "id": "keep",
+       "label": "Keep everything else exactly",
+       "kind": "toggle",
+       "default": true,
+       "help": "After the change, null copies back every part of the picture that was not meant to change, pixel for pixel."
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 2,
+       "max": 8,
+       "step": 1,
+       "default": 4,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 4300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 9000,
+       "label": "Changing the image",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ],
+   "revises": true
+  },
+  {
+   "id": "image.upscale",
+   "kind": "image",
+   "label": "Upscale",
+   "hint": "Four times larger",
+   "does": "Makes a picture larger and sharper.",
+   "needs": "image",
+   "vramMb": 3000,
+   "ways": [
+    {
+     "model": "real-esrgan",
+     "engine": "comfy",
+     "does": "Quick and sharp. Keeps every detail that is there.",
+     "workflow": "image.upscale@real-esrgan",
+     "settings": {
+      "draft": {
+       "scale": 0.5
+      },
+      "quality": {},
+      "maximum": {}
      },
-     {
-      "id": "save",
-      "ms": 2500,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "image.cutout",
-  "kind": "image",
-  "label": "Remove background",
-  "hint": "Keep only the subject",
-  "needs": "image",
-  "vramMb": 5000,
-  "does": "Cuts out the main subject and makes the background transparent.",
-  "ways": [
-   {
-    "model": "birefnet-v2",
-    "engine": "comfy",
-    "workflow": "image.cutout@birefnet-v2",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 900,
-      "label": "Loading into memory",
-      "bar": "estimated"
+     "params": [
+      {
+       "id": "scale",
+       "label": "Size",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "0.5",
+         "label": "Twice as large",
+         "does": ""
+        },
+        {
+         "value": "1",
+         "label": "Four times as large",
+         "does": ""
+        }
+       ],
+       "default": "1",
+       "help": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 600,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 7000,
+       "label": "Sharpening tiles",
+       "bar": "exact",
+       "unit": "tiles"
+      },
+      {
+       "id": "save",
+       "ms": 2500,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "image.cutout",
+   "kind": "image",
+   "label": "Remove background",
+   "hint": "Keep only the subject",
+   "does": "Cuts out the main subject and makes the background transparent.",
+   "needs": "image",
+   "vramMb": 5000,
+   "ways": [
+    {
+     "model": "birefnet-v2",
+     "engine": "comfy",
+     "does": "Finds the subject and keeps fine edges such as hair.",
+     "workflow": "image.cutout@birefnet-v2",
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 900,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 2600,
+       "label": "Finding the subject",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 600,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "video.generate",
+   "kind": "video",
+   "label": "Make a video",
+   "hint": "Slow waves at sunrise",
+   "does": "Makes a short silent clip from words.",
+   "needs": null,
+   "vramMb": 7300,
+   "ways": [
+    {
+     "model": "wan-2.2-5b",
+     "engine": "comfy",
+     "does": "Natural motion and light. A two-second clip takes about five minutes.",
+     "workflow": "video.generate@wan-2.2-5b",
+     "settings": {
+      "draft": {
+       "frames": 33,
+       "steps": 12
+      },
+      "quality": {
+       "frames": 49,
+       "steps": 20
+      },
+      "maximum": {
+       "frames": 81,
+       "steps": 30
+      }
      },
-     {
-      "id": "generate",
-      "ms": 2600,
-      "label": "Finding the subject",
-      "bar": "estimated"
+     "params": [
+      {
+       "id": "frames",
+       "label": "Length",
+       "kind": "number",
+       "min": 17,
+       "max": 121,
+       "step": 16,
+       "default": 49,
+       "unit": " frames",
+       "help": "24 frames are one second. Longer clips take much longer."
+      },
+      {
+       "id": "size",
+       "label": "Size",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "480",
+         "label": "832 × 480",
+         "does": "the quick size"
+        },
+        {
+         "value": "704",
+         "label": "1280 × 704",
+         "does": "sharper, about three times slower"
+        }
+       ],
+       "default": "480",
+       "help": ""
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 8,
+       "max": 40,
+       "step": 1,
+       "default": 20,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "negative",
+       "label": "Avoid",
+       "kind": "text",
+       "lines": 2,
+       "help": "What should not appear.",
+       "placeholder": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 8300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 222000,
+       "label": "Weaving frames",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 69000,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 1300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "video.animate",
+   "kind": "video",
+   "label": "Animate a picture",
+   "hint": "The curtain moves in the wind",
+   "does": "Brings a still picture to life.",
+   "needs": "image",
+   "vramMb": 7300,
+   "ways": [
+    {
+     "model": "wan-2.2-5b",
+     "engine": "comfy",
+     "does": "Starts from your picture and keeps how it looks.",
+     "workflow": "video.animate@wan-2.2-5b",
+     "settings": {
+      "draft": {
+       "frames": 33,
+       "steps": 12
+      },
+      "quality": {
+       "frames": 49,
+       "steps": 20
+      },
+      "maximum": {
+       "frames": 81,
+       "steps": 30
+      }
      },
-     {
-      "id": "save",
-      "ms": 600,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "video.generate",
-  "kind": "video",
-  "label": "Make a video",
-  "hint": "Slow waves at sunrise",
-  "vramMb": 7300,
-  "does": "Makes a short silent clip from words.",
-  "ways": [
-   {
-    "model": "wan-2.2-5b",
-    "engine": "comfy",
-    "workflow": "video.generate@wan-2.2-5b",
-    "settings": {
-     "draft": {
-      "frames": 33,
-      "steps": 12
+     "params": [
+      {
+       "id": "frames",
+       "label": "Length",
+       "kind": "number",
+       "min": 17,
+       "max": 121,
+       "step": 16,
+       "default": 49,
+       "unit": " frames",
+       "help": "24 frames are one second. Longer clips take much longer."
+      },
+      {
+       "id": "size",
+       "label": "Size",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "480",
+         "label": "832 × 480",
+         "does": "the quick size"
+        },
+        {
+         "value": "704",
+         "label": "1280 × 704",
+         "does": "sharper, about three times slower"
+        }
+       ],
+       "default": "480",
+       "help": ""
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 8,
+       "max": 40,
+       "step": 1,
+       "default": 20,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "negative",
+       "label": "Avoid",
+       "kind": "text",
+       "lines": 2,
+       "help": "What should not appear.",
+       "placeholder": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 8300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 222000,
+       "label": "Weaving frames",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 69000,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 1300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "video.revise",
+   "kind": "video",
+   "label": "Change a video",
+   "hint": "Make the sky stormy",
+   "does": "Changes details of a clip and keeps its motion and framing.",
+   "needs": "video",
+   "vramMb": 7300,
+   "ways": [
+    {
+     "model": "wan-2.2-5b",
+     "engine": "comfy",
+     "does": "Redraws the clip from itself. Low change keeps it close to the original.",
+     "workflow": "video.revise@wan-2.2-5b",
+     "settings": {
+      "draft": {
+       "steps": 12
+      },
+      "quality": {
+       "steps": 20
+      },
+      "maximum": {
+       "steps": 30
+      }
      },
-     "quality": {
-      "frames": 49,
-      "steps": 20
-     },
-     "maximum": {
-      "frames": 81,
-      "steps": 30
-     }
+     "params": [
+      {
+       "id": "change",
+       "label": "How much may change",
+       "kind": "number",
+       "min": 0.1,
+       "max": 0.9,
+       "step": 0.05,
+       "default": 0.45,
+       "unit": "",
+       "help": "Low keeps the original and changes small details. High follows your words more and changes more."
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 8,
+       "max": 40,
+       "step": 1,
+       "default": 20,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 8300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "read",
+       "ms": 15000,
+       "label": "Reading the clip",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 150000,
+       "label": "Weaving frames",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 69000,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 1300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ],
+   "revises": true
+  },
+  {
+   "id": "video.interpolate",
+   "kind": "video",
+   "label": "Smooth motion",
+   "hint": "Twice the frames",
+   "does": "Adds frames between frames, for smoother motion.",
+   "needs": "video",
+   "vramMb": 5600,
+   "ways": [
+    {
+     "model": "rife",
+     "engine": "comfy",
+     "does": "Fast, and adds no new content.",
+     "workflow": "video.interpolate@rife",
+     "settings": {},
+     "params": [
+      {
+       "id": "times",
+       "label": "Frames",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "2",
+         "label": "Twice as many",
+         "does": "48 a second"
+        },
+        {
+         "value": "3",
+         "label": "Three times",
+         "does": "72 a second"
+        },
+        {
+         "value": "4",
+         "label": "Four times",
+         "does": "96 a second, for slow motion"
+        }
+       ],
+       "default": "2",
+       "help": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 600,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 1800,
+       "label": "Adding frames",
+       "bar": "exact",
+       "unit": "frames"
+      },
+      {
+       "id": "save",
+       "ms": 1700,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "audio.speak",
+   "kind": "audio",
+   "label": "Speak text",
+   "hint": "Read this aloud",
+   "does": "Reads text aloud.",
+   "needs": null,
+   "vramMb": 5200,
+   "ways": [
+    {
+     "model": "qwen3-tts-custom",
+     "engine": "voice",
+     "does": "The most natural voices, in ten languages. A style line changes how it speaks.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "voice",
+       "label": "Voice",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "ryan",
+         "label": "Ryan",
+         "does": "Man, English, clear and calm"
+        },
+        {
+         "value": "aiden",
+         "label": "Aiden",
+         "does": "Young man, English, bright"
+        },
+        {
+         "value": "serena",
+         "label": "Serena",
+         "does": "Woman, warm, Chinese and English"
+        },
+        {
+         "value": "vivian",
+         "label": "Vivian",
+         "does": "Young woman, lively, Chinese and English"
+        },
+        {
+         "value": "uncle_fu",
+         "label": "Uncle Fu",
+         "does": "Older man, deep, Chinese"
+        },
+        {
+         "value": "ono_anna",
+         "label": "Ono Anna",
+         "does": "Woman, Japanese"
+        },
+        {
+         "value": "sohee",
+         "label": "Sohee",
+         "does": "Woman, Korean"
+        },
+        {
+         "value": "eric",
+         "label": "Eric",
+         "does": "Man, Sichuan dialect"
+        },
+        {
+         "value": "dylan",
+         "label": "Dylan",
+         "does": "Man, Beijing dialect"
+        }
+       ],
+       "default": "ryan",
+       "help": ""
+      },
+      {
+       "id": "language",
+       "label": "Language",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "Detect by itself",
+         "does": ""
+        },
+        {
+         "value": "english",
+         "label": "English",
+         "does": ""
+        },
+        {
+         "value": "chinese",
+         "label": "Chinese",
+         "does": ""
+        },
+        {
+         "value": "japanese",
+         "label": "Japanese",
+         "does": ""
+        },
+        {
+         "value": "korean",
+         "label": "Korean",
+         "does": ""
+        },
+        {
+         "value": "german",
+         "label": "German",
+         "does": ""
+        },
+        {
+         "value": "french",
+         "label": "French",
+         "does": ""
+        },
+        {
+         "value": "spanish",
+         "label": "Spanish",
+         "does": ""
+        },
+        {
+         "value": "italian",
+         "label": "Italian",
+         "does": ""
+        },
+        {
+         "value": "portuguese",
+         "label": "Portuguese",
+         "does": ""
+        },
+        {
+         "value": "russian",
+         "label": "Russian",
+         "does": ""
+        }
+       ],
+       "default": "",
+       "help": ""
+      },
+      {
+       "id": "style",
+       "label": "How to speak",
+       "kind": "text",
+       "lines": 2,
+       "help": "For example: slowly and warmly, like telling a bedtime story.",
+       "placeholder": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 12000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 8300,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 222000,
-      "label": "Weaving frames",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "decode",
-      "ms": 69000,
-      "label": "Turning it into frames",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 1300,
-      "label": "Encoding the video",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ],
-  "needs": null
- },
- {
-  "id": "video.animate",
-  "kind": "video",
-  "label": "Animate a picture",
-  "hint": "The curtain moves in the wind",
-  "needs": "image",
-  "vramMb": 7300,
-  "does": "Brings a still picture to life.",
-  "ways": [
-   {
-    "model": "wan-2.2-5b",
-    "engine": "comfy",
-    "workflow": "video.animate@wan-2.2-5b",
-    "settings": {
-     "draft": {
-      "frames": 33,
-      "steps": 12
-     },
-     "quality": {
-      "frames": 49,
-      "steps": 20
-     },
-     "maximum": {
-      "frames": 81,
-      "steps": 30
-     }
+    {
+     "model": "chatterbox-turbo",
+     "engine": "voice",
+     "does": "English with sounds and moods: write [laugh], [sigh] or [whispering] in the text.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "temperature",
+       "label": "Liveliness",
+       "kind": "number",
+       "min": 0.3,
+       "max": 1.2,
+       "step": 0.05,
+       "default": 0.8,
+       "unit": "",
+       "help": "Higher sounds freer and less even."
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 6000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "engineVersion": "2"
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 8300,
-      "label": "Loading into memory",
-      "bar": "estimated"
+    {
+     "model": "kokoro",
+     "engine": "voice",
+     "does": "Very quick and light. Good for drafts and long texts.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "voice",
+       "label": "Voice",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "af_heart",
+         "label": "Heart",
+         "does": "Woman, American English, warm"
+        },
+        {
+         "value": "am_michael",
+         "label": "Michael",
+         "does": "Man, American English"
+        },
+        {
+         "value": "bf_emma",
+         "label": "Emma",
+         "does": "Woman, British English"
+        },
+        {
+         "value": "hf_alpha",
+         "label": "Alpha",
+         "does": "Woman, Hindi"
+        },
+        {
+         "value": "hm_omega",
+         "label": "Omega",
+         "does": "Man, Hindi"
+        }
+       ],
+       "default": "af_heart",
+       "help": ""
+      },
+      {
+       "id": "speed",
+       "label": "Speed",
+       "kind": "number",
+       "min": 0.6,
+       "max": 1.6,
+       "step": 0.05,
+       "default": 1.0,
+       "unit": "×",
+       "help": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 6000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 2000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 200,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "audio.song",
+   "kind": "audio",
+   "label": "Make a song",
+   "hint": "A cheerful song about the monsoon",
+   "does": "Composes a song with a singing voice. Write the words, or let null write them.",
+   "needs": null,
+   "vramMb": 7000,
+   "ways": [
+    {
+     "model": "ace-step-1.5",
+     "engine": "comfy",
+     "does": "Sings in many languages. Without words of yours, Qwen writes them from your description.",
+     "workflow": "audio.music@ace-step-1.5",
+     "settings": {
+      "draft": {
+       "steps": 25,
+       "seconds": 30
+      },
+      "quality": {
+       "seconds": 60
+      },
+      "maximum": {
+       "seconds": 120,
+       "steps": 60
+      }
      },
-     {
-      "id": "generate",
-      "ms": 222000,
-      "label": "Weaving frames",
-      "bar": "exact",
-      "unit": "steps"
+     "params": [
+      {
+       "id": "lyrics",
+       "label": "Words",
+       "kind": "text",
+       "lines": 6,
+       "help": "Leave empty and null writes them. Mark parts with [verse], [chorus] and [bridge].",
+       "placeholder": "[verse]\n…\n[chorus]\n…"
+      },
+      {
+       "id": "seconds",
+       "label": "Length",
+       "kind": "number",
+       "min": 10,
+       "max": 180,
+       "step": 5,
+       "default": 40,
+       "unit": " s",
+       "help": ""
+      },
+      {
+       "id": "bpm",
+       "label": "Tempo",
+       "kind": "number",
+       "min": 50,
+       "max": 200,
+       "step": 1,
+       "default": 110,
+       "unit": " bpm",
+       "help": ""
+      },
+      {
+       "id": "key",
+       "label": "Key",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "C major",
+         "label": "C major",
+         "does": ""
+        },
+        {
+         "value": "G major",
+         "label": "G major",
+         "does": ""
+        },
+        {
+         "value": "D major",
+         "label": "D major",
+         "does": ""
+        },
+        {
+         "value": "A major",
+         "label": "A major",
+         "does": ""
+        },
+        {
+         "value": "E major",
+         "label": "E major",
+         "does": ""
+        },
+        {
+         "value": "F major",
+         "label": "F major",
+         "does": ""
+        },
+        {
+         "value": "B♭ major",
+         "label": "B♭ major",
+         "does": ""
+        },
+        {
+         "value": "A minor",
+         "label": "A minor",
+         "does": ""
+        },
+        {
+         "value": "E minor",
+         "label": "E minor",
+         "does": ""
+        },
+        {
+         "value": "B minor",
+         "label": "B minor",
+         "does": ""
+        },
+        {
+         "value": "D minor",
+         "label": "D minor",
+         "does": ""
+        },
+        {
+         "value": "G minor",
+         "label": "G minor",
+         "does": ""
+        },
+        {
+         "value": "C minor",
+         "label": "C minor",
+         "does": ""
+        }
+       ],
+       "default": "C major",
+       "help": ""
+      },
+      {
+       "id": "language",
+       "label": "Language of the words",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "en",
+         "label": "English",
+         "does": ""
+        },
+        {
+         "value": "hi",
+         "label": "Hindi",
+         "does": ""
+        },
+        {
+         "value": "es",
+         "label": "Spanish",
+         "does": ""
+        },
+        {
+         "value": "fr",
+         "label": "French",
+         "does": ""
+        },
+        {
+         "value": "de",
+         "label": "German",
+         "does": ""
+        },
+        {
+         "value": "ja",
+         "label": "Japanese",
+         "does": ""
+        },
+        {
+         "value": "ko",
+         "label": "Korean",
+         "does": ""
+        },
+        {
+         "value": "zh",
+         "label": "Chinese",
+         "does": ""
+        }
+       ],
+       "default": "en",
+       "help": ""
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 20,
+       "max": 80,
+       "step": 5,
+       "default": 50,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "lyrics",
+       "ms": 15000,
+       "label": "Writing the words",
+       "bar": "staged"
+      },
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "plan",
+       "ms": 20000,
+       "label": "Writing the score",
+       "bar": "exact",
+       "unit": "notes"
+      },
+      {
+       "id": "generate",
+       "ms": 25000,
+       "label": "Composing",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 2500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 500,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true,
+     "also": [
+      "qwen3.5-4b"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "audio.music",
+   "kind": "audio",
+   "label": "Make music",
+   "hint": "A calm plucked-string loop",
+   "does": "Composes instrumental music, without singing.",
+   "needs": null,
+   "vramMb": 7000,
+   "ways": [
+    {
+     "model": "ace-step-1.5",
+     "engine": "comfy",
+     "does": "Any style or instrument. Name the mood, the instruments and the tempo.",
+     "workflow": "audio.music@ace-step-1.5",
+     "settings": {
+      "draft": {
+       "steps": 25,
+       "seconds": 20
+      },
+      "quality": {
+       "seconds": 40
+      },
+      "maximum": {
+       "seconds": 90,
+       "steps": 60
+      }
      },
-     {
-      "id": "decode",
-      "ms": 69000,
-      "label": "Turning it into frames",
-      "bar": "estimated"
+     "params": [
+      {
+       "id": "seconds",
+       "label": "Length",
+       "kind": "number",
+       "min": 10,
+       "max": 180,
+       "step": 5,
+       "default": 40,
+       "unit": " s",
+       "help": ""
+      },
+      {
+       "id": "bpm",
+       "label": "Tempo",
+       "kind": "number",
+       "min": 50,
+       "max": 200,
+       "step": 1,
+       "default": 110,
+       "unit": " bpm",
+       "help": ""
+      },
+      {
+       "id": "key",
+       "label": "Key",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "C major",
+         "label": "C major",
+         "does": ""
+        },
+        {
+         "value": "G major",
+         "label": "G major",
+         "does": ""
+        },
+        {
+         "value": "D major",
+         "label": "D major",
+         "does": ""
+        },
+        {
+         "value": "A major",
+         "label": "A major",
+         "does": ""
+        },
+        {
+         "value": "E major",
+         "label": "E major",
+         "does": ""
+        },
+        {
+         "value": "F major",
+         "label": "F major",
+         "does": ""
+        },
+        {
+         "value": "B♭ major",
+         "label": "B♭ major",
+         "does": ""
+        },
+        {
+         "value": "A minor",
+         "label": "A minor",
+         "does": ""
+        },
+        {
+         "value": "E minor",
+         "label": "E minor",
+         "does": ""
+        },
+        {
+         "value": "B minor",
+         "label": "B minor",
+         "does": ""
+        },
+        {
+         "value": "D minor",
+         "label": "D minor",
+         "does": ""
+        },
+        {
+         "value": "G minor",
+         "label": "G minor",
+         "does": ""
+        },
+        {
+         "value": "C minor",
+         "label": "C minor",
+         "does": ""
+        }
+       ],
+       "default": "C major",
+       "help": ""
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 20,
+       "max": 80,
+       "step": 5,
+       "default": 50,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "plan",
+       "ms": 20000,
+       "label": "Writing the score",
+       "bar": "exact",
+       "unit": "notes"
+      },
+      {
+       "id": "generate",
+       "ms": 25000,
+       "label": "Composing",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 2500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 500,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "audio.effects",
+   "kind": "audio",
+   "label": "Make a sound",
+   "hint": "Rain on a tin roof",
+   "does": "Makes a sound effect or an ambience.",
+   "needs": null,
+   "vramMb": 3100,
+   "ways": [
+    {
+     "model": "stable-audio-3-sfx",
+     "engine": "comfy",
+     "does": "Sound effects and ambiences up to 30 seconds.",
+     "workflow": "audio.effects@stable-audio-3-sfx",
+     "settings": {
+      "draft": {
+       "seconds": 5
+      },
+      "quality": {
+       "seconds": 8
+      },
+      "maximum": {
+       "seconds": 12
+      }
      },
-     {
-      "id": "save",
-      "ms": 1300,
-      "label": "Encoding the video",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "video.interpolate",
-  "kind": "video",
-  "label": "Smooth motion",
-  "hint": "Twice the frames",
-  "needs": "video",
-  "vramMb": 5600,
-  "does": "Doubles the frames of a clip for smoother motion.",
-  "ways": [
-   {
-    "model": "rife",
-    "engine": "comfy",
-    "workflow": "video.interpolate@rife",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 600,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 1800,
-      "label": "Adding frames",
-      "bar": "exact",
-      "unit": "frames"
-     },
-     {
-      "id": "save",
-      "ms": 1700,
-      "label": "Encoding the video",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "audio.speak",
-  "kind": "audio",
-  "label": "Speak text",
-  "hint": "Read this aloud",
-  "vramMb": 5200,
-  "does": "Reads text aloud in a natural voice.",
-  "ways": [
-   {
-    "model": "qwen3-tts-custom",
-    "engine": "voice",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 14000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 12000,
-      "label": "Speaking",
-      "bar": "estimated",
-      "unit": "seconds"
-     },
-     {
-      "id": "save",
-      "ms": 300,
-      "label": "Saving",
-      "bar": "exact"
-     }
-    ]
-   },
-   {
-    "model": "kokoro",
-    "engine": "voice",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 6000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 2000,
-      "label": "Speaking",
-      "bar": "estimated",
-      "unit": "seconds"
-     },
-     {
-      "id": "save",
-      "ms": 200,
-      "label": "Saving",
-      "bar": "exact"
-     }
-    ]
-   }
-  ],
-  "needs": null
- },
- {
-  "id": "audio.music",
-  "kind": "audio",
-  "label": "Make music",
-  "hint": "A calm plucked-string loop",
-  "does": "Composes music from words. Add “Lyrics:” and the words on a new line to have it sung.",
-  "needs": null,
-  "vramMb": 6000,
-  "ways": [
-   {
-    "model": "ace-step-1.5",
-    "engine": "comfy",
-    "workflow": "audio.music@ace-step-1.5",
-    "settings": {
-     "draft": {
-      "steps": 25,
-      "seconds": 20
-     },
-     "quality": {
-      "seconds": 40
-     },
-     "maximum": {
-      "seconds": 90,
-      "steps": 60
-     }
+     "params": [
+      {
+       "id": "seconds",
+       "label": "Length",
+       "kind": "number",
+       "min": 1,
+       "max": 30,
+       "step": 1,
+       "default": 8,
+       "unit": " s",
+       "help": ""
+      },
+      {
+       "id": "steps",
+       "label": "Steps",
+       "kind": "number",
+       "min": 4,
+       "max": 30,
+       "step": 1,
+       "default": 8,
+       "unit": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 6000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 1200,
+       "label": "Shaping the sound",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "audio.revise",
+   "kind": "audio",
+   "label": "Change a sound",
+   "hint": "Brighter, with more drums",
+   "does": "Changes a recording a little and keeps the rest. Speech made by null changes only the sentences you change.",
+   "needs": "audio",
+   "vramMb": 7000,
+   "ways": [
+    {
+     "model": "ace-step-1.5",
+     "engine": "comfy",
+     "does": "For music: keeps the melody and the timing, and changes what you describe.",
+     "workflow": "audio.revise@ace-step-1.5",
+     "settings": {},
+     "params": [
+      {
+       "id": "change",
+       "label": "How much may change",
+       "kind": "number",
+       "min": 0.1,
+       "max": 0.9,
+       "step": 0.05,
+       "default": 0.35,
+       "unit": "",
+       "help": "Low keeps the original and changes small details. High follows your words more and changes more."
+      },
+      {
+       "id": "lyrics",
+       "label": "Words",
+       "kind": "text",
+       "lines": 4,
+       "help": "Keep or change the sung words.",
+       "placeholder": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "plan",
+       "ms": 20000,
+       "label": "Writing the score",
+       "bar": "exact",
+       "unit": "notes"
+      },
+      {
+       "id": "generate",
+       "ms": 20000,
+       "label": "Composing",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 2500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 500,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 9000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "plan",
-      "ms": 20000,
-      "label": "Writing the score",
-      "bar": "exact",
-      "unit": "notes"
-     },
-     {
-      "id": "generate",
-      "ms": 25000,
-      "label": "Composing",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "decode",
-      "ms": 2500,
-      "label": "Finishing",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 500,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "audio.transcribe",
-  "kind": "audio",
-  "label": "Write down speech",
-  "hint": "What is said in this recording",
-  "needs": "audio",
-  "vramMb": 3400,
-  "does": "Turns a recording into text with times.",
-  "ways": [
-   {
-    "model": "whisper-large-v3",
-    "engine": "voice",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 8000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 6000,
-      "label": "Writing it down",
-      "bar": "exact",
-      "unit": "seconds"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "audio.effects",
-  "kind": "audio",
-  "label": "Make a sound",
-  "hint": "Rain on a tin roof",
-  "vramMb": 3100,
-  "does": "Makes a sound effect or ambience from words.",
-  "ways": [
-   {
-    "model": "stable-audio-3-sfx",
-    "engine": "comfy",
-    "workflow": "audio.effects@stable-audio-3-sfx",
-    "settings": {
-     "draft": {
-      "seconds": 5
-     },
-     "quality": {
-      "seconds": 8
-     },
-     "maximum": {
-      "seconds": 12
-     }
+    {
+     "model": "stable-audio-3-sfx",
+     "engine": "comfy",
+     "does": "For sound effects: the same sound, changed as you describe.",
+     "workflow": "audio.revise@stable-audio-3-sfx",
+     "settings": {},
+     "params": [
+      {
+       "id": "change",
+       "label": "How much may change",
+       "kind": "number",
+       "min": 0.1,
+       "max": 0.9,
+       "step": 0.05,
+       "default": 0.4,
+       "unit": "",
+       "help": "Low keeps the original and changes small details. High follows your words more and changes more."
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 6000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 1200,
+       "label": "Shaping the sound",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "decode",
+       "ms": 1500,
+       "label": "Finishing",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 6000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 1200,
-      "label": "Shaping the sound",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "decode",
-      "ms": 1500,
-      "label": "Finishing",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 400,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ],
-  "needs": null
- },
- {
-  "id": "3d.create",
-  "kind": "3d",
-  "label": "Make it 3D",
-  "hint": "A model of this chair",
-  "needs": "image",
-  "vramMb": 7900,
-  "does": "Turns a picture of one object into a textured 3D model.",
-  "ways": [
-   {
-    "model": "trellis-2",
-    "engine": "comfy",
-    "workflow": "3d.create@trellis-2",
-    "settings": {
-     "draft": {
-      "triangles": 60000,
-      "texture": 1024
-     },
-     "quality": {},
-     "maximum": {
-      "_workflow": "3d.create@trellis-2.maximum"
-     }
+    {
+     "model": "qwen3-tts-custom",
+     "engine": "voice",
+     "does": "For speech made by null: speaks only the sentences you changed, in the same voice.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 6000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
     },
-    "phases": [
-     {
-      "id": "load",
-      "ms": 5300,
-      "label": "Loading into memory",
-      "bar": "estimated"
+    {
+     "model": "chatterbox-turbo",
+     "engine": "voice",
+     "does": "For speech made with Chatterbox: speaks only the sentences you changed.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 4000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "engineVersion": "2"
+    },
+    {
+     "model": "kokoro",
+     "engine": "voice",
+     "does": "For speech made with Kokoro: speaks only the sentences you changed.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 6000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 1500,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 200,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
+    }
+   ],
+   "revises": true
+  },
+  {
+   "id": "audio.transcribe",
+   "kind": "audio",
+   "label": "Write down speech",
+   "hint": "What is said in this recording",
+   "does": "Turns a recording into text with times, ready for subtitles.",
+   "needs": "audio",
+   "vramMb": 3400,
+   "ways": [
+    {
+     "model": "whisper-large-v3",
+     "engine": "voice",
+     "does": "Accurate in about a hundred languages, and can translate into English.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "language",
+       "label": "Language",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "Detect by itself",
+         "does": ""
+        },
+        {
+         "value": "en",
+         "label": "English",
+         "does": ""
+        },
+        {
+         "value": "hi",
+         "label": "Hindi",
+         "does": ""
+        },
+        {
+         "value": "es",
+         "label": "Spanish",
+         "does": ""
+        },
+        {
+         "value": "fr",
+         "label": "French",
+         "does": ""
+        },
+        {
+         "value": "de",
+         "label": "German",
+         "does": ""
+        },
+        {
+         "value": "ja",
+         "label": "Japanese",
+         "does": ""
+        },
+        {
+         "value": "zh",
+         "label": "Chinese",
+         "does": ""
+        }
+       ],
+       "default": "",
+       "help": ""
+      },
+      {
+       "id": "task",
+       "label": "Then",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "transcribe",
+         "label": "Keep the language",
+         "does": ""
+        },
+        {
+         "value": "translate",
+         "label": "Translate into English",
+         "does": ""
+        }
+       ],
+       "default": "transcribe",
+       "help": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 8000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 6000,
+       "label": "Writing it down",
+       "bar": "exact",
+       "unit": "seconds"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "3d.create",
+   "kind": "3d",
+   "label": "Make it 3D",
+   "hint": "A model of this chair",
+   "does": "Turns a picture of one object into a textured 3D model.",
+   "needs": "image",
+   "vramMb": 7900,
+   "ways": [
+    {
+     "model": "trellis-2",
+     "engine": "comfy",
+     "does": "Textured models from one picture. Works best with one object on a plain background.",
+     "workflow": "3d.create@trellis-2",
+     "settings": {
+      "draft": {
+       "triangles": 60000,
+       "texture": 1024
+      },
+      "quality": {},
+      "maximum": {
+       "_workflow": "3d.create@trellis-2.maximum"
+      }
      },
-     {
-      "id": "points",
-      "ms": 13200,
-      "label": "Finding the shape",
-      "bar": "exact",
-      "unit": "steps"
+     "params": [
+      {
+       "id": "triangles",
+       "label": "Triangles",
+       "kind": "number",
+       "min": 20000,
+       "max": 400000,
+       "step": 10000,
+       "default": 120000,
+       "unit": "",
+       "help": "More keeps finer shape, and makes the file larger."
+      },
+      {
+       "id": "texture",
+       "label": "Texture size",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "1024",
+         "label": "1024",
+         "does": "small file"
+        },
+        {
+         "value": "2048",
+         "label": "2048",
+         "does": "the usual"
+        },
+        {
+         "value": "4096",
+         "label": "4096",
+         "does": "sharpest, slower"
+        }
+       ],
+       "default": "2048",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 5300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "points",
+       "ms": 13200,
+       "label": "Finding the shape",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "surface",
+       "ms": 65000,
+       "label": "Winding the surface",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "material",
+       "ms": 39000,
+       "label": "Adding materials",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "bake",
+       "ms": 19000,
+       "label": "Baking textures",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 1400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true,
+     "maximumPhases": [
+      {
+       "id": "load",
+       "ms": 5300,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "points",
+       "ms": 13200,
+       "label": "Finding the shape",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "surface",
+       "ms": 630000,
+       "label": "Winding the surface",
+       "bar": "exact",
+       "unit": "steps",
+       "passes": [
+        0.1,
+        0.9
+       ]
+      },
+      {
+       "id": "material",
+       "ms": 389000,
+       "label": "Adding materials",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "bake",
+       "ms": 30000,
+       "label": "Baking textures",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 2100,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "3d.revise",
+   "kind": "3d",
+   "label": "Change a 3D model",
+   "hint": "Make the legs metal",
+   "does": "Changes the picture a model was made from, keeps the rest of it, and builds the model again.",
+   "needs": "3d",
+   "vramMb": 7900,
+   "ways": [
+    {
+     "model": "trellis-2",
+     "engine": "comfy",
+     "does": "Edits the source picture with FLUX 3 Klein, then rebuilds with the same settings.",
+     "workflow": "3d.revise@trellis-2",
+     "settings": {
+      "draft": {
+       "triangles": 60000,
+       "texture": 1024
+      },
+      "quality": {},
+      "maximum": {
+       "triangles": 200000,
+       "texture": 4096
+      }
      },
-     {
-      "id": "surface",
-      "ms": 65000,
-      "label": "Winding the surface",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "material",
-      "ms": 39000,
-      "label": "Adding materials",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "bake",
-      "ms": 19000,
-      "label": "Baking textures",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 1400,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ],
-    "maximumPhases": [
-     {
-      "id": "load",
-      "ms": 5300,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "points",
-      "ms": 13200,
-      "label": "Finding the shape",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "surface",
-      "ms": 630000,
-      "label": "Winding the surface",
-      "bar": "exact",
-      "unit": "steps",
-      "passes": [
-       0.1,
-       0.9
-      ]
-     },
-     {
-      "id": "material",
-      "ms": 389000,
-      "label": "Adding materials",
-      "bar": "exact",
-      "unit": "steps"
-     },
-     {
-      "id": "bake",
-      "ms": 30000,
-      "label": "Baking textures",
-      "bar": "estimated"
-     },
-     {
-      "id": "save",
-      "ms": 2100,
-      "label": "Saving",
-      "bar": "estimated"
-     }
-    ]
-   }
-  ]
- },
- {
-  "id": "language.chat",
-  "kind": "language",
-  "label": "Ask or write",
-  "hint": "Help me describe a scene",
-  "vramMb": 4600,
-  "does": "Answers questions and writes text. It can also look at a picture.",
-  "ways": [
-   {
-    "model": "qwen3.5-4b",
-    "engine": "llama",
-    "settings": {},
-    "phases": [
-     {
-      "id": "load",
-      "ms": 5000,
-      "label": "Loading into memory",
-      "bar": "estimated"
-     },
-     {
-      "id": "read",
-      "ms": 400,
-      "label": "Reading",
-      "bar": "estimated"
-     },
-     {
-      "id": "generate",
-      "ms": 9000,
-      "label": "Writing",
-      "bar": "staged",
-      "unit": "words"
-     }
-    ]
-   }
-  ],
-  "needs": null
- }
-]
+     "params": [
+      {
+       "id": "triangles",
+       "label": "Triangles",
+       "kind": "number",
+       "min": 20000,
+       "max": 400000,
+       "step": 10000,
+       "default": 120000,
+       "unit": "",
+       "help": "More keeps finer shape, and makes the file larger."
+      },
+      {
+       "id": "texture",
+       "label": "Texture size",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "1024",
+         "label": "1024",
+         "does": "small file"
+        },
+        {
+         "value": "2048",
+         "label": "2048",
+         "does": "the usual"
+        },
+        {
+         "value": "4096",
+         "label": "4096",
+         "does": "sharpest, slower"
+        }
+       ],
+       "default": "2048",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 9000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "edit",
+       "ms": 24000,
+       "label": "Changing the picture",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "points",
+       "ms": 13200,
+       "label": "Finding the shape",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "surface",
+       "ms": 65000,
+       "label": "Winding the surface",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "material",
+       "ms": 39000,
+       "label": "Adding materials",
+       "bar": "exact",
+       "unit": "steps"
+      },
+      {
+       "id": "bake",
+       "ms": 19000,
+       "label": "Baking textures",
+       "bar": "estimated"
+      },
+      {
+       "id": "save",
+       "ms": 1400,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "draft": true,
+     "also": [
+      "flux-3-klein"
+     ]
+    }
+   ],
+   "revises": true
+  },
+  {
+   "id": "language.chat",
+   "kind": "language",
+   "label": "Ask or write",
+   "hint": "Help me describe a scene",
+   "does": "Answers questions and writes text. It can also look at a picture.",
+   "needs": null,
+   "vramMb": 4600,
+   "ways": [
+    {
+     "model": "qwen3.5-4b",
+     "engine": "llama",
+     "does": "Knows null and its models, writes prompts, and describes pictures.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "think",
+       "label": "Think first",
+       "kind": "toggle",
+       "default": false,
+       "help": "Slower, and better for hard questions."
+      },
+      {
+       "id": "temperature",
+       "label": "Creativity",
+       "kind": "number",
+       "min": 0,
+       "max": 1.5,
+       "step": 0.05,
+       "default": 0.7,
+       "unit": "",
+       "help": ""
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 5000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "read",
+       "ms": 400,
+       "label": "Reading",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 9000,
+       "label": "Writing",
+       "bar": "staged",
+       "unit": "words"
+      }
+     ],
+     "draft": true
+    }
+   ]
+  },
+  {
+   "id": "language.revise",
+   "kind": "language",
+   "label": "Change a text",
+   "hint": "Make it shorter, keep the facts",
+   "does": "Changes a text as asked, and keeps the rest word for word.",
+   "needs": "text",
+   "vramMb": 4600,
+   "ways": [
+    {
+     "model": "qwen3.5-4b",
+     "engine": "llama",
+     "does": "Changes only what you ask, and returns the whole text.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 5000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "read",
+       "ms": 400,
+       "label": "Reading",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 9000,
+       "label": "Writing",
+       "bar": "staged",
+       "unit": "words"
+      }
+     ],
+     "draft": true
+    }
+   ],
+   "revises": true
+  }
+ ]
+}

@@ -47,7 +47,7 @@ impl Worker {
 
     pub async fn run(&mut self, core: &Core, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
         let job = &task.job;
-        let speaks = job.capability == "audio.speak";
+        let speaks = job.capability != "audio.transcribe";
         let out = core.paths.work().join(format!("{}.wav", job.id));
         let mut ask = request(core, task)?;
         ask["id"] = json!(job.id);
@@ -99,17 +99,38 @@ fn request(core: &Core, task: &Task) -> Result<Value> {
     let (job, p) = (&task.job, &task.params);
     let get = |k: &str| p.get(k).cloned().unwrap_or(Value::Null);
     let folder = |repo: &str, file: &str| core.downloads.folder(repo, file).ok_or_else(|| anyhow!("{} is not downloaded", job.model));
-    Ok(match job.model_id.as_str() {
+    let mut ask = match job.model_id.as_str() {
         "qwen3-tts-custom" => {
-            json!({"op": "speak", "engine": "qwen3-tts", "folder": folder("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "config.json")?, "text": job.prompt, "voice": get("voice"), "language": get("language"), "style": get("style")})
+            json!({"engine": "qwen3-tts", "folder": folder("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "config.json")?, "voice": get("voice"), "language": get("language"), "style": get("style")})
         }
         "kokoro" => {
-            json!({"op": "speak", "engine": "kokoro", "folder": folder("hexgrad/Kokoro-82M", "kokoro-v1_0.pth")?, "text": job.prompt, "voice": get("voice"), "speed": get("speed")})
+            // each voice is its own file, and the copies may be in different folders
+            let voice = p.get("voice").and_then(Value::as_str).unwrap_or("af_heart");
+            let pack =
+                core.downloads.locate(&format!("hf/hexgrad--Kokoro-82M/voices/{voice}.pt")).ok_or_else(|| anyhow!("the Kokoro voice {voice} is not downloaded"))?;
+            json!({"engine": "kokoro", "folder": folder("hexgrad/Kokoro-82M", "kokoro-v1_0.pth")?, "voice": voice, "pack": pack, "speed": get("speed")})
+        }
+        "chatterbox-turbo" => {
+            // where each of its files is, because some may be in the Hugging Face cache
+            let m = crate::registry::REGISTRY.model("chatterbox-turbo").ok_or_else(|| anyhow!("unknown model"))?;
+            let files: serde_json::Map<String, Value> =
+                m.files.iter().filter_map(|f| Some((f.rsplit('/').next()?.to_string(), json!(core.downloads.locate(f)?)))).collect();
+            json!({"engine": "chatterbox", "folder": folder("ResembleAI/chatterbox-turbo", "tokenizer_config.json")?, "files": files, "temperature": get("temperature"), "seed": job.seed})
         }
         "whisper-large-v3" => {
             let (_, audio) = task.source.as_ref().ok_or_else(|| anyhow!("there is no recording to listen to"))?;
-            json!({"op": "transcribe", "engine": "whisper", "folder": folder("Systran/faster-whisper-large-v3", "model.bin")?, "audio": audio, "language": get("language"), "task": get("task"), "words": true})
+            return Ok(
+                json!({"op": "transcribe", "engine": "whisper", "folder": folder("Systran/faster-whisper-large-v3", "model.bin")?, "audio": audio, "language": get("language"), "task": get("task"), "words": true}),
+            );
         }
         other => return Err(anyhow!("the voice engine does not know {other}")),
-    })
+    };
+    ask["text"] = json!(job.prompt);
+    ask["op"] = json!("speak");
+    // changing speech: only the sentences that changed are spoken again
+    if job.capability == "audio.revise" {
+        let (_, audio) = task.source.as_ref().ok_or_else(|| anyhow!("there is no recording to change"))?;
+        (ask["op"], ask["audio"], ask["parts"]) = (json!("respeak"), json!(audio), get("parts"));
+    }
+    Ok(ask)
 }

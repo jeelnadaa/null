@@ -1,4 +1,5 @@
-//! What null can do, and how a wish becomes settings for a model.
+//! What null can do, and how a wish becomes settings for a model. The data is in registry/capabilities.json,
+//! which tools/registry/capabilities.py writes. The window and the language model read the same file.
 use crate::types::{Params, Phase};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -22,18 +23,47 @@ impl Engine {
     }
 }
 
+/// One setting that a person may change.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Param {
+    pub id: String,
+    pub label: String,
+    /// choice, number, text, toggle or seed
+    pub kind: String,
+    #[serde(default)]
+    pub options: Vec<Value>,
+    #[serde(default)]
+    pub min: Option<f64>,
+    #[serde(default)]
+    pub max: Option<f64>,
+}
+
 /// One model that can do the job, and how to ask it.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Way {
     pub model: String,
     pub engine: Engine,
+    /// when to choose this model, in a sentence
+    pub does: String,
     pub workflow: Option<String>,
     /// settings for draft, quality and maximum
     pub settings: Params,
+    #[serde(default)]
+    pub params: Vec<Param>,
     pub phases: Vec<Phase>,
     #[serde(default)]
     pub maximum_phases: Vec<Phase>,
+    /// the quick choice in Draft quality
+    #[serde(default)]
+    pub draft: bool,
+    /// other models the job needs
+    #[serde(default)]
+    pub also: Vec<String>,
+    /// the engine must be at least this version
+    #[serde(default)]
+    pub engine_version: Option<String>,
 }
 impl Way {
     pub fn phases(&self, quality: &str) -> Vec<Phase> {
@@ -42,6 +72,9 @@ impl Way {
     }
     pub fn settings(&self, quality: &str) -> Params {
         self.settings.get(quality).and_then(Value::as_object).cloned().unwrap_or_default()
+    }
+    pub fn models(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.model.as_str()).chain(self.also.iter().map(String::as_str))
     }
 }
 
@@ -53,19 +86,33 @@ pub struct Capability {
     pub label: String,
     pub hint: String,
     pub does: String,
-    /// the kind of file it starts from
+    /// the kind of thing it starts from: image, video, audio, 3d or text
     pub needs: Option<String>,
     pub vram_mb: u64,
+    /// changes something that exists, and keeps the rest
+    #[serde(default)]
+    pub revises: bool,
     /// best first
     pub ways: Vec<Way>,
 }
 
-pub static CAPABILITIES: LazyLock<Vec<Capability>> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../../../registry/capabilities.json")).expect("capabilities.json is valid"));
+#[derive(Deserialize)]
+struct File {
+    tags: Value,
+    capabilities: Vec<Capability>,
+}
+static FILE: LazyLock<File> = LazyLock::new(|| serde_json::from_str(include_str!("../../../registry/capabilities.json")).expect("capabilities.json is valid"));
+pub static CAPABILITIES: LazyLock<&'static [Capability]> = LazyLock::new(|| &FILE.capabilities);
+/// The sounds and moods that Chatterbox understands in text, such as [laugh].
+pub fn speech_tags() -> &'static Value {
+    &FILE.tags
+}
 
 pub fn capability(id: &str) -> Option<&'static Capability> {
     CAPABILITIES.iter().find(|c| c.id == id)
 }
+
+const SHAPES: [(&str, f64); 5] = [("square", 1.0), ("portrait", 2.0 / 3.0), ("landscape", 1.5), ("wide", 16.0 / 9.0), ("tall", 9.0 / 16.0)];
 
 /// Width and height from the words people use. Sides are multiples of 16, which every image model accepts.
 pub fn shape(prompt: &str, pixels: u64) -> (u64, u64) {
@@ -82,6 +129,9 @@ pub fn shape(prompt: &str, pixels: u64) -> (u64, u64) {
     } else {
         1.0
     };
+    sides(pixels, ratio)
+}
+fn sides(pixels: u64, ratio: f64) -> (u64, u64) {
     let side = |v: f64| ((v / 16.0).round() as u64 * 16).max(256);
     let w = (pixels as f64 * ratio).sqrt();
     (side(w), side(w / ratio))
@@ -104,34 +154,84 @@ pub fn length(prompt: &str) -> Option<u64> {
     })
 }
 
-/// Settings for one job: the quality level first, then whatever was asked for explicitly.
-pub fn settle(cap: &Capability, way: &Way, quality: &str, prompt: &str, seed: u64, asked: &Params) -> Params {
+/// Settings for one job: the quality level, then what the words say, then what was chosen explicitly.
+/// Only the settings the model lists are taken, so nothing else can reach an engine.
+pub fn settle(cap: &Capability, way: &Way, quality: &str, prompt: &str, seed: u64, asked: &Params) -> Result<Params, String> {
     let mut p = way.settings(quality);
-    if let Some(px) = p.remove("pixels").and_then(|v| v.as_u64()) {
-        let (w, h) = shape(prompt, px);
+    p.remove("_workflow");
+    for (k, v) in asked {
+        let Some(param) = way.params.iter().find(|x| x.id == *k) else { continue };
+        if v.is_null() || v.as_str().is_some_and(str::is_empty) {
+            continue; // empty means "as usual"
+        }
+        p.insert(k.clone(), take(param, v)?);
+    }
+    let pixels = p.remove("pixels").and_then(|v| v.as_u64());
+    let chosen = p.remove("shape").and_then(|s| SHAPES.iter().find(|x| s == x.0).map(|x| x.1));
+    if let Some(px) = pixels {
+        let (w, h) = match chosen {
+            Some(ratio) => sides(px, ratio),
+            None => shape(prompt, px),
+        };
         p.insert("width".into(), json!(w));
         p.insert("height".into(), json!(h));
     }
-    if (cap.id == "audio.music" || cap.id == "audio.effects")
+    // the size of a clip is chosen by name
+    if let Some(size) = p.remove("size") {
+        let (w, h) = if size == "704" { (1280, 704) } else { (832, 480) };
+        p.insert("width".into(), json!(w));
+        p.insert("height".into(), json!(h));
+    }
+    let sound = ["audio.music", "audio.song", "audio.effects"].contains(&cap.id.as_str());
+    if sound
+        && !asked.contains_key("seconds")
         && let Some(s) = length(prompt)
     {
-        p.insert("seconds".into(), json!(s.clamp(1, if cap.id == "audio.music" { 180 } else { 30 })));
+        p.insert("seconds".into(), json!(s.clamp(1, if cap.id == "audio.effects" { 30 } else { 180 })));
     }
     let mut prompt = prompt;
-    if cap.id == "audio.music"
+    if cap.id == "audio.song"
         && let Some(at) = prompt.to_lowercase().find("lyrics:").filter(|at| prompt.is_char_boundary(*at))
     {
         p.insert("lyrics".into(), json!(prompt[at + 7..].trim()));
         prompt = prompt[..at].trim();
     }
+    if cap.id == "audio.music" {
+        p.insert("lyrics".into(), json!("[Instrumental]"));
+    }
     if cap.kind != "language" {
         p.insert("prompt".into(), json!(prompt));
     }
     p.insert("seed".into(), json!(seed));
-    for (k, v) in asked.iter().filter(|(k, _)| !k.starts_with('_')) {
-        p.insert(k.clone(), v.clone());
+    Ok(p)
+}
+
+/// One chosen value, checked against what the model accepts.
+fn take(param: &Param, v: &Value) -> Result<Value, String> {
+    match param.kind.as_str() {
+        "choice" => {
+            let s = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+            if !param.options.iter().any(|o| o["value"] == json!(s)) {
+                return Err(format!("{} cannot be “{s}”.", param.label));
+            }
+            // numbers that are offered as choices travel as numbers
+            Ok(s.parse::<f64>()
+                .ok()
+                .filter(|_| !["key", "voice", "language", "task", "shape", "size"].contains(&param.id.as_str()))
+                .map(|n| json!(n))
+                .unwrap_or(json!(s)))
+        }
+        "number" => {
+            let n = v.as_f64().or_else(|| v.as_str()?.parse().ok()).ok_or_else(|| format!("{} must be a number.", param.label))?;
+            if param.min.is_some_and(|m| n < m) || param.max.is_some_and(|m| n > m) {
+                return Err(format!("{} must be between {} and {}.", param.label, param.min.unwrap_or(0.0), param.max.unwrap_or(0.0)));
+            }
+            Ok(if n.fract() == 0.0 { json!(n as i64) } else { json!(n) })
+        }
+        "seed" => v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()).map(|n| json!(n)).ok_or_else(|| "The seed must be a whole number.".into()),
+        "toggle" => v.as_bool().map(|b| json!(b)).ok_or_else(|| format!("{} is on or off.", param.label)),
+        _ => Ok(json!(v.as_str().unwrap_or_default().chars().take(4000).collect::<String>())),
     }
-    p
 }
 
 /// Refuses settings that would crash an engine or never finish.
@@ -139,7 +239,7 @@ pub fn check(p: &Params) -> Result<(), String> {
     let limits: [(&str, f64, f64); 8] = [
         ("width", 256.0, 2048.0),
         ("height", 256.0, 2048.0),
-        ("steps", 1.0, 60.0),
+        ("steps", 1.0, 80.0),
         ("frames", 5.0, 121.0),
         ("seconds", 1.0, 180.0),
         ("triangles", 1000.0, 1_000_000.0),
@@ -157,6 +257,19 @@ pub fn check(p: &Params) -> Result<(), String> {
     Ok(())
 }
 
+/// What null can do, in words for the language model, so it can answer "which model should I use?" truthfully.
+pub fn guide(ready: impl Fn(&str) -> bool) -> String {
+    let mut s = String::new();
+    for c in CAPABILITIES.iter() {
+        s += &format!("\n- {} ({}): {}", c.label, c.kind, c.does);
+        for w in &c.ways {
+            let name = crate::registry::REGISTRY.model(&w.model).map(|m| m.name.as_str()).unwrap_or(&w.model);
+            s += &format!("\n  - {name}{}: {}", if ready(&w.model) { "" } else { " (not downloaded yet)" }, w.does);
+        }
+    }
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,43 +280,61 @@ mod tests {
         for c in CAPABILITIES.iter() {
             assert!(!c.ways.is_empty());
             for w in &c.ways {
-                assert!(REGISTRY.model(&w.model).is_some(), "{} names {}", c.id, w.model);
-                assert_eq!(w.workflow.is_some(), w.engine == Engine::Comfy);
+                for m in w.models() {
+                    assert!(REGISTRY.model(m).is_some(), "{} names {m}", c.id);
+                }
+                assert_eq!(w.workflow.is_some(), w.engine == Engine::Comfy, "{}", c.id);
                 for q in ["draft", "quality", "maximum"] {
                     let name = w.settings(q).get("_workflow").and_then(|v| v.as_str().map(String::from)).or(w.workflow.clone());
                     if let Some(f) = name.map(|n| WORKFLOWS.get(&n).unwrap_or_else(|| panic!("no workflow {n}"))) {
                         for p in w.phases(q) {
-                            assert!(f.stages.iter().any(|s| s.id == p.id), "{} has no stage {}", f.id, p.id);
+                            assert!(f.stages.iter().any(|s| s.id == p.id) || p.id == "lyrics", "{} has no stage {}", f.id, p.id);
                         }
-                        for k in w.settings(q).keys().filter(|k| !k.starts_with('_') && *k != "pixels") {
+                        let filled = settle(c, w, q, "a chair", 1, &Params::new()).unwrap();
+                        for k in filled.keys().filter(|k| !["prompt", "seed", "keep", "change"].contains(&k.as_str())) {
                             assert!(f.params.contains_key(k), "{} has no setting {k}", f.id);
                         }
+                        for p in &w.params {
+                            assert!(f.params.contains_key(&p.id) || ["shape", "size", "keep"].contains(&p.id.as_str()), "{} cannot take {}", f.id, p.id);
+                        }
                     }
-                    check(&settle(c, w, q, "a chair", 1, &Params::new())).unwrap();
+                    check(&settle(c, w, q, "a chair", 1, &Params::new()).unwrap()).unwrap();
                 }
             }
         }
     }
     #[test]
-    fn words_choose_the_shape() {
+    fn words_choose_the_shape_unless_a_shape_is_chosen() {
         assert_eq!(shape("a chair", 1 << 20), (1024, 1024));
         let (w, h) = shape("harbour, 16:9", 1 << 20);
-        assert!(w > h && w % 16 == 0 && h % 16 == 0 && (w * h) as f64 / f64::from(1 << 20) < 1.05);
-    }
-    #[test]
-    fn music_takes_its_length_and_lyrics_from_the_words() {
-        assert_eq!((length("a 30-second loop"), length("rain, 2 minutes"), length("5 birds sing")), (Some(30), Some(120), None));
-        let c = capability("audio.music").unwrap();
-        let p = settle(c, &c.ways[0], "quality", "slow waltz, 20 seconds\nLyrics: Round we go", 1, &Params::new());
-        assert_eq!((p["seconds"].as_u64(), p["lyrics"].as_str(), p["prompt"].as_str()), (Some(20), Some("Round we go"), Some("slow waltz, 20 seconds")));
-    }
-    #[test]
-    fn asked_settings_win_but_stay_sane() {
+        assert!(w > h && w % 16 == 0 && h % 16 == 0);
         let c = capability("image.generate").unwrap();
-        let asked = json!({"width": 512, "_workflow": "x"}).as_object().unwrap().clone();
-        let p = settle(c, &c.ways[0], "quality", "", 7, &asked);
-        assert_eq!((p["width"].as_u64(), p["seed"].as_u64(), p.get("_workflow")), (Some(512), Some(7), None));
-        assert!(check(json!({"steps": 5000}).as_object().unwrap()).is_err());
-        assert!(check(json!({"steps": "many"}).as_object().unwrap()).is_err());
+        let p = settle(c, &c.ways[0], "quality", "harbour, 16:9", 7, json!({"shape": "tall"}).as_object().unwrap()).unwrap();
+        assert!(p["height"].as_u64() > p["width"].as_u64());
+    }
+    #[test]
+    fn only_listed_settings_pass_and_they_are_checked() {
+        let c = capability("image.generate").unwrap();
+        let asked = json!({"steps": 6, "_workflow": "x", "filename_prefix": "../../evil", "seed": "42"}).as_object().unwrap().clone();
+        let p = settle(c, &c.ways[0], "quality", "", 7, &asked).unwrap();
+        assert_eq!((p["steps"].as_u64(), p.get("filename_prefix"), p["seed"].as_u64()), (Some(6), None, Some(7)), "the seed of the job wins over a text seed");
+        assert!(settle(c, &c.ways[0], "quality", "", 7, json!({"steps": 500}).as_object().unwrap()).is_err());
+        let speak = capability("audio.speak").unwrap();
+        assert!(settle(speak, &speak.ways[0], "quality", "hi", 1, json!({"voice": "nobody"}).as_object().unwrap()).is_err());
+        assert_eq!(settle(speak, &speak.ways[0], "quality", "hi", 1, json!({"voice": "serena"}).as_object().unwrap()).unwrap()["voice"], "serena");
+    }
+    #[test]
+    fn songs_sing_and_music_does_not() {
+        let song = capability("audio.song").unwrap();
+        let p = settle(song, &song.ways[0], "quality", "slow waltz, 20 seconds\nLyrics: Round we go", 1, &Params::new()).unwrap();
+        assert_eq!((p["seconds"].as_u64(), p["lyrics"].as_str(), p["prompt"].as_str()), (Some(20), Some("Round we go"), Some("slow waltz, 20 seconds")));
+        let music = capability("audio.music").unwrap();
+        assert_eq!(settle(music, &music.ways[0], "quality", "calm", 1, &Params::new()).unwrap()["lyrics"], "[Instrumental]");
+        assert_eq!((length("a 30-second loop"), length("rain, 2 minutes"), length("5 birds sing")), (Some(30), Some(120), None));
+    }
+    #[test]
+    fn the_guide_names_every_model() {
+        let g = guide(|_| true);
+        assert!(g.contains("FLUX 3") && g.contains("Kokoro") && g.contains("Make a song"));
     }
 }

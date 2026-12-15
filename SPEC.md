@@ -1,5 +1,5 @@
 # null: Product & Technical Specification
-### v0.5, 14 December 2026
+### v0.6, 15 December 2026
 
 > **Status:** specification only. No application code exists and no model has been benchmarked on this laptop yet.
 > Model sizes and licence names were read from Hugging Face on the date above. Anything marked **[bench]** is an expectation that must be measured on this machine before it becomes a default.
@@ -216,6 +216,27 @@ No model becomes a default on reputation. Each candidate runs a fixed set of 5 p
 
 ## 4. What else each type can do
 
+### 4.0 Changing what exists (every type)
+
+Every type has a way to change a result, made here or brought in, that keeps everything that is not asked to change. A change is a new library item; the original stays.
+
+| Type | How it is changed | What keeps the rest |
+|---|---|---|
+| Picture | FLUX 3 Klein edits it from the words | After the edit, null compares the two pictures, widens the changed area a little with a soft edge, and puts every other pixel back from the original. A change of most of the picture ("make it night") is left as the model made it. Can be turned off ("Keep everything else") |
+| Video | Wan 2.2 5B redraws the clip from the clip | "How much to change": low keeps motion and layout, high follows the words more |
+| Music, song or sound | The model that made it (ACE-Step or Stable Audio 3) redraws it from the recording | The same "how much to change", length and words |
+| Speech | The voice that spoke it, sentence by sentence | Only sentences whose words changed are spoken again; the others are copied from the old recording |
+| 3D model | The picture it was made from is edited with FLUX 3 Klein, then rebuilt by TRELLIS.2 | The same seed, triangle count and texture size as before |
+| Text | Qwen3.5 4B | It is told to keep every other word, line break and mark |
+
+### 4.0.1 Choosing a model and its settings
+
+Auto picks the best model that is ready. In the composer, **Model** lists every model null runs, grouped by type, each with one line on what it is good at, whether it is on this PC, its size and a download button. Choosing one by hand sets the type switch to **Other**. **Settings** shows the settings that model really has and nothing else: for example a Qwen3-TTS speaker, language and a line on how to speak; Kokoro's voice and speed; Chatterbox's liveliness; ACE-Step's length, tempo, key, language and steps; Wan's frames, size and steps; every model's seed. The list is `registry/capabilities.json`, made by `tools/registry/capabilities.py`, and the core refuses any setting not listed for that model.
+
+Chatterbox Turbo understands tags in the text: sounds ([laugh] [chuckle] [sigh] [gasp] [groan] [cough] [sniff] [clear throat] [shush] [crying]) happen where they are written; moods ([happy] [angry] [sarcastic] [surprised] [fear] [whispering] [dramatic] [narration] [advertisement]) change how the words after them are said. The composer shows them as buttons that insert the tag at the cursor.
+
+The language model is told what null can do and which model is best for what, so it can answer "which model should I use" and never claims it cannot make pictures.
+
 **P1** = first release, **P2** = next, **P3** = later or experimental. Most of these reuse models already selected.
 
 ### 4.1 Image
@@ -263,6 +284,8 @@ This is what makes the lab more than a list of models. A pipeline is a saved cha
 | Dub a video | Video → transcript → translation → cloned voice → lip sync |
 
 Rerunning step 4 reuses the stored results of steps 1 to 3.
+
+**Built so far.** Each step has its own words: `{prompt}` is what the run started with and `{text}` is the newest text an earlier step wrote, so a written step (an answer or a transcript) can feed speech or a picture. A pipeline can start from a library file of one kind instead of words. Built in: Idea to 3D asset, Product shot, Picture to smooth clip, Narrated scene, Song with cover art, Podcast intro, Bring my picture to life, My picture to 3D, Recording to notes, Read it in another voice. They start from the Pipelines screen, from the task menu under the prompt box, from the command palette (Ctrl+K), or from an agent with `run_pipeline`. New built-ins reach existing libraries on update; pipelines the person changed are left alone.
 
 ### 5.2 Other additions
 

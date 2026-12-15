@@ -1,0 +1,158 @@
+{
+ "id": "audio.revise@stable-audio-3-sfx",
+ "engine": "comfy",
+ "model": "stable-audio-3-sfx",
+ "params": {
+  "prompt": "",
+  "seed": 1,
+  "steps": 8,
+  "audio": "",
+  "change": 0.4
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "ckpt",
+    "clip",
+    "text",
+    "neg",
+    "audio",
+    "known"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Shaping the sound",
+   "unit": "steps",
+   "nodes": [
+    "sample"
+   ]
+  },
+  {
+   "id": "decode",
+   "label": "Finishing",
+   "nodes": [
+    "decode"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "audio"
+ },
+ "graph": {
+  "ckpt": {
+   "class_type": "CheckpointLoaderSimple",
+   "inputs": {
+    "ckpt_name": "stable_audio_3_small_sfx.safetensors"
+   }
+  },
+  "clip": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "t5gemma_b_b_ul2.safetensors",
+    "type": "stable_audio",
+    "device": "default"
+   }
+  },
+  "text": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": "$prompt"
+   }
+  },
+  "neg": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": ""
+   }
+  },
+  "sample": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "ckpt",
+     0
+    ],
+    "positive": [
+     "text",
+     0
+    ],
+    "negative": [
+     "neg",
+     0
+    ],
+    "latent_image": [
+     "known",
+     0
+    ],
+    "seed": "$seed",
+    "steps": "$steps",
+    "cfg": 1,
+    "sampler_name": "lcm",
+    "scheduler": "simple",
+    "denoise": "$change"
+   }
+  },
+  "decode": {
+   "class_type": "VAEDecodeAudio",
+   "inputs": {
+    "samples": [
+     "sample",
+     0
+    ],
+    "vae": [
+     "ckpt",
+     2
+    ]
+   }
+  },
+  "save": {
+   "class_type": "SaveAudioMP3",
+   "inputs": {
+    "audio": [
+     "decode",
+     0
+    ],
+    "filename_prefix": "$job",
+    "quality": "V0"
+   }
+  },
+  "audio": {
+   "class_type": "LoadAudio",
+   "inputs": {
+    "audio": "$audio"
+   }
+  },
+  "known": {
+   "class_type": "VAEEncodeAudio",
+   "inputs": {
+    "audio": [
+     "audio",
+     0
+    ],
+    "vae": [
+     "ckpt",
+     2
+    ]
+   }
+  }
+ }
+}

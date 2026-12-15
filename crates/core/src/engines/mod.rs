@@ -96,6 +96,21 @@ impl Lane {
         self.warm = None;
     }
 
+    /// One answer from a language model, for example the words of a song. It borrows the lane like any job.
+    pub async fn ask(&mut self, core: &Core, model: &str, system: &str, text: &str, max: u32) -> Result<String, Trouble> {
+        if self.warm.as_ref().is_some_and(|w| w.0 != Engine::Llama) {
+            self.clear(Some(Engine::Llama)).await;
+        }
+        if self.llama.as_mut().is_none_or(|l| !l.serves(model)) {
+            if let Some(mut old) = self.llama.take() {
+                old.stop().await;
+            }
+            self.llama = Some(llama::Llama::open(core, model, 4096, core.backend() != "cpu").await?);
+        }
+        self.warm = Some((Engine::Llama, model.into()));
+        Ok(self.llama.as_ref().unwrap().ask_for(core, system, text, max, 0.8).await?)
+    }
+
     pub async fn run(&mut self, core: &Core, engine: Engine, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
         if self.warm.as_ref().is_some_and(|w| w.0 != engine) {
             self.clear(Some(engine)).await;

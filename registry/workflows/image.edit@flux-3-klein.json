@@ -1,0 +1,173 @@
+{
+ "id": "image.edit@flux-3-klein",
+ "engine": "comfy",
+ "model": "flux-3-klein",
+ "params": {
+  "prompt": "",
+  "seed": 1,
+  "image": "",
+  "megapixels": 1.0,
+  "steps": 16
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "clip",
+    "text",
+    "zero",
+    "vae",
+    "image",
+    "ref",
+    "unet"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Changing the image",
+   "unit": "steps",
+   "nodes": [
+    "sample"
+   ]
+  },
+  {
+   "id": "decode",
+   "label": "Finishing",
+   "nodes": [
+    "decode"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "image"
+ },
+ "graph": {
+  "clip": {
+   "class_type": "CLIPLoader",
+   "inputs": {
+    "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+    "type": "flux3",
+    "device": "default"
+   }
+  },
+  "text": {
+   "class_type": "CLIPTextEncode",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "text": "$prompt"
+   }
+  },
+  "zero": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "text",
+     0
+    ]
+   }
+  },
+  "vae": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "flux2-vae.safetensors"
+   }
+  },
+  "unet": {
+   "class_type": "UnetLoaderGGUF",
+   "inputs": {
+    "unet_name": "flux-3-image-klein-Q8_0.gguf"
+   }
+  },
+  "decode": {
+   "class_type": "VAEDecode",
+   "inputs": {
+    "samples": [
+     "sample",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   }
+  },
+  "save": {
+   "class_type": "SaveImage",
+   "inputs": {
+    "images": [
+     "decode",
+     0
+    ],
+    "filename_prefix": "$job"
+   }
+  },
+  "image": {
+   "class_type": "LoadImage",
+   "inputs": {
+    "image": "$image"
+   }
+  },
+  "ref": {
+   "class_type": "ReferenceMultiLatent",
+   "inputs": {
+    "positive": [
+     "text",
+     0
+    ],
+    "negative": [
+     "zero",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ],
+    "resolution": "resize",
+    "resolution.megapixels": "$megapixels",
+    "images.image0": [
+     "image",
+     0
+    ]
+   }
+  },
+  "sample": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "unet",
+     0
+    ],
+    "positive": [
+     "ref",
+     0
+    ],
+    "negative": [
+     "ref",
+     1
+    ],
+    "latent_image": [
+     "ref",
+     2
+    ],
+    "seed": "$seed",
+    "steps": "$steps",
+    "cfg": 1,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": 1
+   }
+  }
+ }
+}

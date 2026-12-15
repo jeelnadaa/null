@@ -22,13 +22,13 @@ interface Lab {
 
   setProject: (id: string) => void; saveProject: (p: Partial<Project>) => Promise<Project | undefined>; dropProject: (id: string) => void;
   openThread: (id: string) => void; newThread: () => void; renameThread: (id: string, title: string) => void; dropThread: (id: string) => void; attach: (id: string | null) => void;
-  send: (text: string, o: { quality: Quality; capability: string; source?: string; fetch?: boolean; params?: Record<string, unknown> }) => Promise<boolean>;
+  send: (text: string, o: { quality: Quality; capability: string; source?: string; fetch?: boolean; params?: Record<string, unknown>; model?: string }) => Promise<boolean>;
   cancel: (id: string) => void; retry: (id: string, quality?: Quality) => void; moveUp: (id: string) => void;
   favourite: (id: string) => void; rename: (id: string, name: string) => void; remove: (id: string) => void; bring: (files: FileList | File[]) => Promise<Asset[]>;
   toast: (t: Omit<Toast, 'id'>) => void; dismiss: (id: string) => void;
   answer: (id: string, yes: boolean) => void; changeAgent: (id: string, c: Partial<Pick<Agent, 'project' | 'folders' | 'origins' | 'jobs' | 'minutes' | 'gb' | 'off'>> & { rules?: Record<string, Rule> }) => void; dropAgent: (id: string) => void;
   download: (id: string) => void; pauseDownload: (id: string) => void; deleteModel: (id: string) => Promise<void>; setLimit: (o: { parallel: number; limitMBps: number }) => void; installEngine: (id: string) => void;
-  savePipeline: (p: Pipeline) => void; dropPipeline: (id: string) => void; runPipeline: (id: string, prompt: string) => void; steerPipeline: (run: string, how: 'continue' | 'again' | 'stop') => void;
+  savePipeline: (p: Pipeline) => void; dropPipeline: (id: string) => void; runPipeline: (id: string, prompt: string, source?: string) => Promise<boolean>; steerPipeline: (run: string, how: 'continue' | 'again' | 'stop') => void;
   setDictation: (s: Partial<DictationSettings>) => void; dictate: (how: 'start' | 'finish' | 'cancel') => void; forgetSaid: (id?: string) => void;
   checkSystem: () => Promise<void>;
 }
@@ -59,7 +59,7 @@ export const useLab = create<Lab>((set, get) => ({
     const s = get(), source = o.source ?? s.attached ?? undefined;
     let thread = s.thread;
     if (!thread) { const t = await tried(call<Thread>('POST', 'threads', { project: s.project })); if (!t) return false; thread = t.id; upThread(t); set({ thread }); }
-    const job = await tried(call<Job>('POST', 'send', { thread, capability: o.capability, prompt: text, quality: o.quality, source, fetch: o.fetch ?? false, params: o.params ?? {} }));
+    const job = await tried(call<Job>('POST', 'send', { thread, capability: o.capability, prompt: text, quality: o.quality, source, fetch: o.fetch ?? false, params: o.params ?? {}, model: o.model }));
     if (!job) return false;
     // the job may have started before this answer arrived, and then the newer news counts
     if (!get().jobs.some((j) => j.id === job.id)) upJob(job);
@@ -89,7 +89,7 @@ export const useLab = create<Lab>((set, get) => ({
 
   savePipeline: (p) => { set((s) => ({ pipelines: s.pipelines.some((x) => x.id === p.id) ? s.pipelines.map((x) => (x.id === p.id ? p : x)) : [...s.pipelines, p] })); soon(`pipe-${p.id}`, () => void tried(call('POST', 'pipelines', p))); },
   dropPipeline: (x) => void tried(call('DELETE', `pipelines/${id(x)}`)),
-  runPipeline: (x, prompt) => void tried(call('POST', `pipelines/${id(x)}/run`, { prompt, project: get().project })),
+  runPipeline: async (x, prompt, source) => Boolean(await tried(call('POST', `pipelines/${id(x)}/run`, { prompt, project: get().project, source }))),
   steerPipeline: (x, how) => void tried(call('POST', `pipeline-runs/${id(x)}/${how}`)),
 
   setDictation: (c) => { const dictation = { ...get().dictation, ...c }; set({ dictation }); soon('dictation', () => void tried(call('PUT', 'dictation', dictation))); },
@@ -191,6 +191,9 @@ export async function start() {
   setState({ link: 'loading', problem: '' });
   try {
     await link(); await load();
+    // errors in the window go to null's log, where they can be found later
+    addEventListener('error', (e) => void call('POST', 'log', { text: `${e.message} at ${e.filename}:${e.lineno}` }).catch(() => {}));
+    addEventListener('unhandledrejection', (e) => void call('POST', 'log', { text: String(e.reason).slice(0, 400) }).catch(() => {}));
     hear((t, d) => ON[t]?.(d), Object.keys(ON), (gone) => setState((s) => ({ link: gone ? 'lost' : s.link === 'lost' ? 'ready' : s.link })));
   } catch (e) { setState({ link: 'failed', problem: e instanceof Error ? e.message : String(e) }); }
 }
