@@ -1605,6 +1605,314 @@
    "gitSha1": "dc69ac559dcba2694012009aaa108c614541789a",
    "repo": "BAAI/bge-m3",
    "path": "tokenizer_config.json"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_alloy.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_alloy.pt",
+   "size": 523425,
+   "sha256": "6d877149dd8b348fbad12e5845b7e43d975390e9f3b68a811d1d86168bef5aa3",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_alloy.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_aoede.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_aoede.pt",
+   "size": 523425,
+   "sha256": "c03bd1a4c3716c2d8eaa3d50022f62d5c31cfbd6e15933a00b17fefe13841cc4",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_aoede.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_bella.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_bella.pt",
+   "size": 523425,
+   "sha256": "8cb64e02fcc8de0327a8e13817e49c76c945ecf0052ceac97d3081480e8e48d6",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_bella.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_jessica.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_jessica.pt",
+   "size": 523435,
+   "sha256": "cdfdccb8cc975aa34ee6b89642963b0064237675de0e41a30ae64cc958dd4e87",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_jessica.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_kore.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_kore.pt",
+   "size": 523420,
+   "sha256": "8bfbc512321c3db49dff984ac675fa5ac7eaed5a96cc31104d3a9080e179d69d",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_kore.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_nicole.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_nicole.pt",
+   "size": 523430,
+   "sha256": "c5561808bcf5250fe8c5f5de32caf2d94f27e57e95befdb098c5c85991d4c5da",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_nicole.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_nova.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_nova.pt",
+   "size": 523420,
+   "sha256": "e0233676ddc21908c37a1f102f6b88a59e4e5c1bd764983616eb9eda629dbcd2",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_nova.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_river.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_river.pt",
+   "size": 523425,
+   "sha256": "e149459bd9c084416b74756b9bd3418256a8b839088abb07d463730c369dab8f",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_river.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_sarah.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_sarah.pt",
+   "size": 523425,
+   "sha256": "49bd364ea3be9eb3e9685e8f9a15448c4883112a7c0ff7ab139fa4088b08cef9",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_sarah.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/af_sky.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/af_sky.pt",
+   "size": 523351,
+   "sha256": "c799548aed06e0cb0d655a85a01b48e7f10484d71663f9a3045a5b9362e8512c",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/af_sky.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_adam.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_adam.pt",
+   "size": 523420,
+   "sha256": "ced7e284aba12472891be1da3ab34db84cc05cc02b5889535796dbf2d8b0cb34",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_adam.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_echo.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_echo.pt",
+   "size": 523420,
+   "sha256": "8bcfdc852bc985fb45c396c561e571ffb9183930071f962f1b50df5c97b161e8",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_echo.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_eric.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_eric.pt",
+   "size": 523420,
+   "sha256": "ada66f0eefff34ec921b1d7474d7ac8bec00cd863c170f1c534916e9b8212aae",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_eric.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_fenrir.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_fenrir.pt",
+   "size": 523430,
+   "sha256": "98e507eca1db08230ae3b6232d59c10aec9630022d19accac4f5d12fcec3c37a",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_fenrir.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_liam.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_liam.pt",
+   "size": 523420,
+   "sha256": "c82550757ddb31308b97f30040dda8c2d609a9e2de6135848d0a948368138518",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_liam.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_onyx.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_onyx.pt",
+   "size": 523420,
+   "sha256": "e8452be16cd0f6da7b4579eaf7b1e4506e92524882053d86d72b96b9a7fed584",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_onyx.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_puck.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_puck.pt",
+   "size": 523420,
+   "sha256": "dd1d8973f4ce4b7d8ae407c77a435f485dabc052081b80ea75c4f30b84f36223",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_puck.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/am_santa.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/am_santa.pt",
+   "size": 523425,
+   "sha256": "7f2f7582fa2b1f160e90aafe6d0b442a685e773608b6667e545d743b073e97a7",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/am_santa.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bf_alice.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_alice.pt",
+   "size": 523425,
+   "sha256": "d292651b6af6c0d81705c2580dcb4463fccc0ff7b8d618a471dbb4e45655b3f3",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bf_alice.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bf_isabella.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_isabella.pt",
+   "size": 523440,
+   "sha256": "cdd4c37003805104d1d08fb1e05855c8fb2c68de24ca6e71f264a30aaa59eefd",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bf_isabella.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bf_lily.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bf_lily.pt",
+   "size": 523420,
+   "sha256": "6e09c2e481e2d53004d7e5ae7d3a325369e130a6f45c35a6002de75084be9285",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bf_lily.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bm_daniel.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_daniel.pt",
+   "size": 523430,
+   "sha256": "fc3fce4e9c12ed4dbc8fa9680cfe51ee190a96444ce7c3ad647549a30823fc5d",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bm_daniel.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bm_fable.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_fable.pt",
+   "size": 523425,
+   "sha256": "d44935f3135257a9064df99f007fc1342ff1aa767552b4a4fa4c3b2e6e59079c",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bm_fable.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bm_george.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_george.pt",
+   "size": 523430,
+   "sha256": "f1bc812213dc59774769e5c80004b13eeb79bd78130b11b2d7f934542dab811b",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bm_george.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/bm_lewis.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/bm_lewis.pt",
+   "size": 523425,
+   "sha256": "b5204750dcba01029d2ac9cec17aec3b20a6d64073c579d694a23cb40effbd0e",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/bm_lewis.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/ef_dora.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/ef_dora.pt",
+   "size": 523420,
+   "sha256": "d9d69b0f8a2b87a345f269d89639f89dfbd1a6c9da0c498ae36dd34afcf35530",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/ef_dora.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/em_alex.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/em_alex.pt",
+   "size": 523420,
+   "sha256": "5eac53f767c3f31a081918ba531969aea850bed18fe56419b804d642c6973431",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/em_alex.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/em_santa.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/em_santa.pt",
+   "size": 523430,
+   "sha256": "aa8620cb96cec705823efca0d956a63e158e09ad41aca934d354b7f0778f63cb",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/em_santa.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/ff_siwis.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/ff_siwis.pt",
+   "size": 523425,
+   "sha256": "8073bf2d2c4b9543a90f2f0fd2144de4ed157e2d4b79ddeb0d5123066171fbc9",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/ff_siwis.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/hf_beta.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/hf_beta.pt",
+   "size": 523420,
+   "sha256": "63c0a1a6272e98d43f4511bba40e30dd9c8ceaf5f39af869509b9f51a71c503e",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/hf_beta.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/hm_psi.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/hm_psi.pt",
+   "size": 523351,
+   "sha256": "2f0f055cea4f1083f4ef127ece48d71606347f6557dbb961c0ca5740a2da485b",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/hm_psi.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/if_sara.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/if_sara.pt",
+   "size": 523425,
+   "sha256": "6c0b253b955fe32f1a1a86006aebe83d050ea95afd0e7be15182f087deedbf55",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/if_sara.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/im_nicola.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/im_nicola.pt",
+   "size": 523341,
+   "sha256": "234ed06648649f9bd874b37508ea17560b9c993ef85b4ddb3e3a71e062bd2c12",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/im_nicola.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/pf_dora.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/pf_dora.pt",
+   "size": 523425,
+   "sha256": "07e4ff987c5d5a8c3995efd15cc4f0db7c4c15e881b198d8ab7f67ecf51f5eb7",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/pf_dora.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/pm_alex.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/pm_alex.pt",
+   "size": 523425,
+   "sha256": "cf0ba8c573c2480fc54123683a35cf1e2ae130428e441eb91f9149bdb188a526",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/pm_alex.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/pm_santa.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/pm_santa.pt",
+   "size": 523430,
+   "sha256": "d42103169c5c872abbafb9129133af7e942bb9d272c3cc3b95c203e7d7198c29",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/pm_santa.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zf_xiaobei.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zf_xiaobei.pt",
+   "size": 523435,
+   "sha256": "9b76be63dab4f4f96962030acc0126a9aee9728608fbbe115e2b58a2bd504df6",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zf_xiaobei.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zf_xiaoni.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zf_xiaoni.pt",
+   "size": 523430,
+   "sha256": "95b49f169bf1640f4f43c25e13daa39f7b98d15d00823e83ef5c14b3ced59e49",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zf_xiaoni.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zf_xiaoxiao.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zf_xiaoxiao.pt",
+   "size": 523440,
+   "sha256": "cfaf6f2ded1ee56f1ff94fcd2b0e6cdf32e5b794bdc05b44e7439d44aef5887c",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zf_xiaoxiao.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zf_xiaoyi.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zf_xiaoyi.pt",
+   "size": 523430,
+   "sha256": "b5235dbaeef85a4c613bf78af9a88ff63c25bac5f26ba77e36186d8b7ebf05e2",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zf_xiaoyi.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zm_yunjian.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zm_yunjian.pt",
+   "size": 523435,
+   "sha256": "76cbf8bad35901d011d9628a2fdceb7b4f1f127e7a3269cb393b3941eb7fc417",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zm_yunjian.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zm_yunxi.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zm_yunxi.pt",
+   "size": 523425,
+   "sha256": "dbe6e1ce7c3dbaf2f5667432947b638b1c6831ccbe154c4610dbcc44f431e27b",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zm_yunxi.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zm_yunxia.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zm_yunxia.pt",
+   "size": 523430,
+   "sha256": "bb2b03b08e84d64e1214440ce3b624987fac177f2eeb5bab8571799a3d980acd",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zm_yunxia.pt"
+  },
+  "hf/hexgrad--Kokoro-82M/voices/zm_yunyang.pt": {
+   "url": "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987/voices/zm_yunyang.pt",
+   "size": 523435,
+   "sha256": "5238ac22e0c7f8b6cdd2eddd6e444b8a700b73c4674d9a047d59a94ff96379a2",
+   "repo": "hexgrad/Kokoro-82M",
+   "path": "voices/zm_yunyang.pt"
   }
  },
  "models": [
@@ -2189,6 +2497,798 @@
     "hf/hexgrad--Kokoro-82M/voices/hm_omega.pt"
    ],
    "size": 329831707
+  },
+  {
+   "id": "kokoro-voice-af_alloy",
+   "name": "Kokoro voice",
+   "variant": "Alloy",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_alloy.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-af_aoede",
+   "name": "Kokoro voice",
+   "variant": "Aoede",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_aoede.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-af_bella",
+   "name": "Kokoro voice",
+   "variant": "Bella",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English, lively, one of the clearest. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_bella.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-af_jessica",
+   "name": "Kokoro voice",
+   "variant": "Jessica",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_jessica.pt"
+   ],
+   "size": 523435
+  },
+  {
+   "id": "kokoro-voice-af_kore",
+   "name": "Kokoro voice",
+   "variant": "Kore",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_kore.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-af_nicole",
+   "name": "Kokoro voice",
+   "variant": "Nicole",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English, soft, close to the microphone. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_nicole.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-af_nova",
+   "name": "Kokoro voice",
+   "variant": "Nova",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_nova.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-af_river",
+   "name": "Kokoro voice",
+   "variant": "River",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_river.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-af_sarah",
+   "name": "Kokoro voice",
+   "variant": "Sarah",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_sarah.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-af_sky",
+   "name": "Kokoro voice",
+   "variant": "Sky",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/af_sky.pt"
+   ],
+   "size": 523351
+  },
+  {
+   "id": "kokoro-voice-am_adam",
+   "name": "Kokoro voice",
+   "variant": "Adam",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_adam.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_echo",
+   "name": "Kokoro voice",
+   "variant": "Echo",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_echo.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_eric",
+   "name": "Kokoro voice",
+   "variant": "Eric",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_eric.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_fenrir",
+   "name": "Kokoro voice",
+   "variant": "Fenrir",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_fenrir.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-am_liam",
+   "name": "Kokoro voice",
+   "variant": "Liam",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_liam.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_onyx",
+   "name": "Kokoro voice",
+   "variant": "Onyx",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_onyx.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_puck",
+   "name": "Kokoro voice",
+   "variant": "Puck",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_puck.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-am_santa",
+   "name": "Kokoro voice",
+   "variant": "Santa",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, American English, jolly. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/am_santa.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-bf_alice",
+   "name": "Kokoro voice",
+   "variant": "Alice",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bf_alice.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-bf_isabella",
+   "name": "Kokoro voice",
+   "variant": "Isabella",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bf_isabella.pt"
+   ],
+   "size": 523440
+  },
+  {
+   "id": "kokoro-voice-bf_lily",
+   "name": "Kokoro voice",
+   "variant": "Lily",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bf_lily.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-bm_daniel",
+   "name": "Kokoro voice",
+   "variant": "Daniel",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bm_daniel.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-bm_fable",
+   "name": "Kokoro voice",
+   "variant": "Fable",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bm_fable.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-bm_george",
+   "name": "Kokoro voice",
+   "variant": "George",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bm_george.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-bm_lewis",
+   "name": "Kokoro voice",
+   "variant": "Lewis",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, British English. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/bm_lewis.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-ef_dora",
+   "name": "Kokoro voice",
+   "variant": "Dora",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Spanish. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/ef_dora.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-em_alex",
+   "name": "Kokoro voice",
+   "variant": "Alex",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Spanish. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/em_alex.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-em_santa",
+   "name": "Kokoro voice",
+   "variant": "Santa",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Spanish, jolly. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/em_santa.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-ff_siwis",
+   "name": "Kokoro voice",
+   "variant": "Siwis",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, French. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/ff_siwis.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-hf_beta",
+   "name": "Kokoro voice",
+   "variant": "Beta",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Hindi. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/hf_beta.pt"
+   ],
+   "size": 523420
+  },
+  {
+   "id": "kokoro-voice-hm_psi",
+   "name": "Kokoro voice",
+   "variant": "Psi",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Hindi. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/hm_psi.pt"
+   ],
+   "size": 523351
+  },
+  {
+   "id": "kokoro-voice-if_sara",
+   "name": "Kokoro voice",
+   "variant": "Sara",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Italian. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/if_sara.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-im_nicola",
+   "name": "Kokoro voice",
+   "variant": "Nicola",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Italian. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/im_nicola.pt"
+   ],
+   "size": 523341
+  },
+  {
+   "id": "kokoro-voice-pf_dora",
+   "name": "Kokoro voice",
+   "variant": "Dora",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Brazilian Portuguese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/pf_dora.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-pm_alex",
+   "name": "Kokoro voice",
+   "variant": "Alex",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Brazilian Portuguese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/pm_alex.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-pm_santa",
+   "name": "Kokoro voice",
+   "variant": "Santa",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Brazilian Portuguese, jolly. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/pm_santa.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-zf_xiaobei",
+   "name": "Kokoro voice",
+   "variant": "Xiao Bei",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zf_xiaobei.pt"
+   ],
+   "size": 523435
+  },
+  {
+   "id": "kokoro-voice-zf_xiaoni",
+   "name": "Kokoro voice",
+   "variant": "Xiao Ni",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zf_xiaoni.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-zf_xiaoxiao",
+   "name": "Kokoro voice",
+   "variant": "Xiao Xiao",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zf_xiaoxiao.pt"
+   ],
+   "size": 523440
+  },
+  {
+   "id": "kokoro-voice-zf_xiaoyi",
+   "name": "Kokoro voice",
+   "variant": "Xiao Yi",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Woman, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zf_xiaoyi.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-zm_yunjian",
+   "name": "Kokoro voice",
+   "variant": "Yun Jian",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zm_yunjian.pt"
+   ],
+   "size": 523435
+  },
+  {
+   "id": "kokoro-voice-zm_yunxi",
+   "name": "Kokoro voice",
+   "variant": "Yun Xi",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zm_yunxi.pt"
+   ],
+   "size": 523425
+  },
+  {
+   "id": "kokoro-voice-zm_yunxia",
+   "name": "Kokoro voice",
+   "variant": "Yun Xia",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zm_yunxia.pt"
+   ],
+   "size": 523430
+  },
+  {
+   "id": "kokoro-voice-zm_yunyang",
+   "name": "Kokoro voice",
+   "variant": "Yun Yang",
+   "type": "audio",
+   "tier": "optional",
+   "fit": "A",
+   "licence": "open",
+   "licenceName": "Apache 2.0",
+   "does": "Man, Chinese. A voice for Kokoro.",
+   "hidden": true,
+   "gated": null,
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "files": [
+    "hf/hexgrad--Kokoro-82M/voices/zm_yunyang.pt"
+   ],
+   "size": 523435
   },
   {
    "id": "nemotron-streaming",

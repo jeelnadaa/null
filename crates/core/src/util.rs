@@ -41,6 +41,14 @@ pub async fn free_port() -> std::io::Result<u16> {
 pub fn gb(n: u64) -> String {
     format!("{:.1} GB", n as f64 / 1e9)
 }
+/// A size in the unit that reads best: 520 KB, 12 MB, 3.4 GB.
+pub fn size(n: u64) -> String {
+    match n {
+        0..1_000_000 => format!("{} KB", n.div_ceil(1000).max(1)),
+        1_000_000..1_000_000_000 => format!("{:.0} MB", n as f64 / 1e6),
+        _ => gb(n),
+    }
+}
 
 /// Stops a process and everything it started. Python engines start helpers of their own.
 pub async fn stop_tree(child: &mut tokio::process::Child) {

@@ -12,7 +12,8 @@
   "frames": 49,
   "steps": 20,
   "change": 0.45,
-  "fps": 24
+  "fps": 24,
+  "start": 0
  },
  "stages": [
   {
@@ -135,7 +136,7 @@
      "fit",
      0
     ],
-    "batch_index": 0,
+    "batch_index": "$start",
     "length": "$frames"
    }
   },
@@ -218,10 +219,6 @@
     "images": [
      "decode",
      0
-    ],
-    "audio": [
-     "parts",
-     1
     ],
     "fps": "$fps"
    }

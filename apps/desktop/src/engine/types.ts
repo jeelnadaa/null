@@ -53,9 +53,11 @@ export interface Approval { id: string; agent: string; agentId: string; tool: st
 export interface AgentLog { at: number; agent: string; agentId: string; text: string; state: 'ok' | 'wait' | 'no' }
 
 /** One step. `prompt` is its own words: {prompt} is what the run started with, {text} the newest text an earlier step wrote. */
-export interface Step { id: number; cap: string; ask?: boolean; prompt?: string }
+export interface Step { id: number; cap: string; ask?: boolean; prompt?: string; /** none: the best that is ready */ model?: string; params?: Record<string, unknown> }
+/** What starts a pipeline without a click: each new file in a folder, a time each day, or every hour. */
+export interface Trigger { kind: 'folder' | 'daily' | 'hourly'; folder: string; at: string; prompt: string; project: string; on: boolean }
 /** `from` is the kind of file a run starts from, for pipelines that work on something that exists. */
-export interface Pipeline { id: string; name: string; what: string; from?: Kind; example?: string; steps: Step[] }
+export interface Pipeline { id: string; name: string; what: string; from?: Kind; example?: string; steps: Step[]; trigger?: Trigger }
 export interface PipelineRun { id: string; pipe: string; name: string; i: number; job: string | null; results: Record<number, string>; texts?: Record<number, string>; start?: string | null; hold: boolean; state: 'going' | 'done' | 'stopped' }
 
 export type Level = 'exact' | 'clean' | 'polished';

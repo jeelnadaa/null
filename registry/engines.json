@@ -155,7 +155,7 @@
   ]
  },
  "voice": {
-  "version": "2",
+  "version": "3",
   "name": "Voice engine",
   "does": "Speaks, listens and takes dictation",
   "source": "https://github.com/jeelnadaa/null",
@@ -184,7 +184,12 @@
    "resemble-perth",
    "pykakasi==2.3.0",
    "pyloudnorm",
-   "omegaconf"
+   "omegaconf",
+   "jieba==0.42.1",
+   "pypinyin==0.55.0",
+   "pypinyin-dict==0.9.0",
+   "cn2an==0.5.24",
+   "ordered-set==4.1.0"
   ],
   "cuda": [
    "nvidia-cublas-cu12==12.9.2.10",

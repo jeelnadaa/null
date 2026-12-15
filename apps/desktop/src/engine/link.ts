@@ -17,8 +17,9 @@ export async function link(): Promise<void> {
 }
 
 export async function call<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
-  const form = body instanceof FormData;
-  const r = await fetch(`${base}/v1/${path}`, { method, headers: { authorization: `Bearer ${key}`, ...(body === undefined || form ? {} : { 'content-type': 'application/json' }) }, body: form ? body : body === undefined ? undefined : JSON.stringify(body) });
+  // a form or a file goes as it is; anything else as JSON
+  const raw = body instanceof FormData || body instanceof Blob;
+  const r = await fetch(`${base}/v1/${path}`, { method, headers: { authorization: `Bearer ${key}`, ...(body === undefined || raw ? {} : { 'content-type': 'application/json' }) }, body: raw ? body : body === undefined ? undefined : JSON.stringify(body) });
   const v = (await r.json().catch(() => ({}))) as Record<string, unknown>;
   if (!r.ok) throw new Refused(String(v.error ?? 'Something went wrong in the core.'), r.status, v);
   return v as T;

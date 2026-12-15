@@ -115,7 +115,7 @@ fn request(core: &Core, task: &Task) -> Result<Value> {
             let m = crate::registry::REGISTRY.model("chatterbox-turbo").ok_or_else(|| anyhow!("unknown model"))?;
             let files: serde_json::Map<String, Value> =
                 m.files.iter().filter_map(|f| Some((f.rsplit('/').next()?.to_string(), json!(core.downloads.locate(f)?)))).collect();
-            json!({"engine": "chatterbox", "folder": folder("ResembleAI/chatterbox-turbo", "tokenizer_config.json")?, "files": files, "temperature": get("temperature"), "seed": job.seed})
+            json!({"engine": "chatterbox", "folder": folder("ResembleAI/chatterbox-turbo", "tokenizer_config.json")?, "files": files, "temperature": get("temperature"), "seed": job.seed, "sample": get("sample")})
         }
         "whisper-large-v3" => {
             let (_, audio) = task.source.as_ref().ok_or_else(|| anyhow!("there is no recording to listen to"))?;

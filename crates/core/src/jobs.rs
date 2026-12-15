@@ -35,6 +35,8 @@ pub enum Refusal {
         bytes: u64,
         engine: Option<Engine>,
         engine_bytes: u64,
+        /// how many other models are needed too
+        more: usize,
     },
     Broken(anyhow::Error),
 }
@@ -47,7 +49,19 @@ impl std::fmt::Display for Refusal {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
         match self {
             Self::Bad(s) => f.write_str(s),
-            Self::Missing { model, bytes, engine_bytes, .. } => write!(f, "{} is needed first. It is a {} download.", model.name, util::gb(bytes + engine_bytes)),
+            Self::Missing { model, bytes, engine_bytes, more, .. } => {
+                let name = format!("{} {}", model.name, model.variant);
+                let name = name.trim();
+                if bytes + engine_bytes == 0 {
+                    // everything is on this computer, and only needs its quick check
+                    return write!(f, "{name} is needed first. Its files are here and are checked in a moment.");
+                }
+                match more {
+                    0 => write!(f, "{name} is needed first. It is a {} download.", util::size(bytes + engine_bytes)),
+                    1 => write!(f, "{name} and one more are needed first. Together they are a {} download.", util::size(bytes + engine_bytes)),
+                    n => write!(f, "{name} and {n} more are needed first. Together they are a {} download.", util::size(bytes + engine_bytes)),
+                }
+            }
             Self::Broken(e) => write!(f, "{e:#}"),
         }
     }
@@ -142,6 +156,53 @@ impl Core {
         w.models().all(|m| self.downloads.ready(m)) && self.installer.ready(w.engine) && w.engine_version.as_deref().is_none_or(|v| self.installer.at_least(w.engine, v))
     }
 
+    /// Checks the files that settings point at: a painted area must exist, and a voice taken from a recording needs
+    /// a long enough recording and the person's word that they may use it.
+    fn check_files(&self, cap: &Capability, s: &crate::types::Params, source: Option<&Asset>) -> Result<(), Refusal> {
+        if let Some(id) = s.get("mask").and_then(Value::as_str)
+            && !self.mask_path(id).is_file()
+        {
+            return bad("The painted area is gone. Paint it again.");
+        }
+        if let Some(id) = s.get("sample").and_then(Value::as_str) {
+            let a = self.asset(id).ok().flatten().filter(|a| a.kind == "audio" && a.deleted_at.is_none());
+            let Some(a) = a else { return bad("Choose a recording from the library for the voice.") };
+            if a.seconds.unwrap_or(0.0) < 6.0 {
+                return bad(format!("“{}” is too short to take a voice from. Use at least 6 seconds of one person speaking.", a.name));
+            }
+            if s.get("consent").and_then(Value::as_bool) != Some(true) {
+                return bad("A voice from a recording needs your word that you may use it: tick “I may use this voice”.");
+            }
+        }
+        if cap.id == "video.revise"
+            && let Some(v) = source
+            && v.seconds.unwrap_or(0.0) > MAX_VIDEO_SECONDS
+        {
+            return bad(format!("Clips of up to a minute can be changed, and this one is {:.0} seconds. Trim it first.", v.seconds.unwrap_or(0.0)));
+        }
+        if cap.id == "audio.revise"
+            && let (Some(start), Some(end)) = (s.get("start").and_then(Value::as_f64), s.get("end").and_then(Value::as_f64))
+            && end > 0.0
+        {
+            let length = source.and_then(|a| a.seconds).unwrap_or(f64::MAX);
+            if end <= start + 0.5 {
+                return bad("The part to change must end at least half a second after it starts.");
+            }
+            if start >= length {
+                return bad(format!("The recording is only {length:.1} seconds long."));
+            }
+        }
+        Ok(())
+    }
+    /// The newest view the window took of a 3D model, if any.
+    pub fn view_of(&self, model: &str) -> Option<Asset> {
+        let all: Vec<Asset> = self.db.query("SELECT data FROM assets WHERE deleted IS NULL ORDER BY at DESC", []).ok()?;
+        all.into_iter().find(|a| a.kind == "image" && a.from.as_deref() == Some(model) && a.tags.iter().any(|t| t == "view"))
+    }
+    pub fn mask_path(&self, id: &str) -> PathBuf {
+        self.paths.work().join("masks").join(format!("{}.png", id.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-', "")))
+    }
+
     /// Chooses the model: the one asked for, the one that made the source, or the best that is ready and whose licence allows the work.
     fn choose(&self, cap: &'static Capability, ask: &Ask, quality: &str, commercial: bool, source: Option<&Asset>) -> Result<&'static Way, Refusal> {
         let allowed = |w: &&Way| !commercial || w.models().all(|m| REGISTRY.model(m).is_some_and(|m| m.licence != "noncommercial"));
@@ -220,15 +281,23 @@ impl Core {
             settings.insert("text".into(), text.clone());
         }
         capabilities::check(&settings).map_err(Refusal::Bad)?;
+        self.check_files(cap, &settings, source.as_ref())?;
 
-        let missing: Vec<&str> = way.models().filter(|m| !self.downloads.ready(m)).collect();
+        let needed = needs(way, &settings);
+        let missing: Vec<&str> = needed.iter().map(String::as_str).filter(|m| !self.downloads.ready(m)).collect();
         let old = way.engine_version.as_deref().is_some_and(|v| self.installer.ready(way.engine) && !self.installer.at_least(way.engine, v));
         let engine = Some(way.engine).filter(|e| !self.installer.ready(*e) || old);
         if !missing.is_empty() || engine.is_some() {
             let bytes: u64 = missing.iter().map(|m| self.downloads.missing(m)).sum();
             if !ask.fetch {
                 let first = missing.first().and_then(|m| REGISTRY.model(m)).unwrap_or(model);
-                return Err(Refusal::Missing { model: first, bytes, engine, engine_bytes: engine.map(|e| self.installer.size(e)).unwrap_or(0) });
+                return Err(Refusal::Missing {
+                    model: first,
+                    bytes,
+                    engine,
+                    engine_bytes: engine.map(|e| self.installer.size(e)).unwrap_or(0),
+                    more: missing.len().saturating_sub(1),
+                });
             }
             let ids: Vec<String> = missing.iter().map(|m| m.to_string()).collect();
             self.downloads.want(self, &ids).map_err(|e| Refusal::Bad(e.to_string()))?;
@@ -236,7 +305,16 @@ impl Core {
                 self.installer.install(self, e);
             }
         }
-        let phases = self.expect(cap, way, &quality, &prompt);
+        let mut phases = self.expect(cap, way, &quality, &prompt);
+        // words that are given are not written
+        if settings.get("lyrics").and_then(Value::as_str).is_some_and(|l| !l.trim().is_empty()) {
+            phases.retain(|p| p.id != "lyrics");
+        }
+        if cap.id == "video.revise"
+            && let Some(s) = &source
+        {
+            phases = in_pieces(&phases, s.seconds.unwrap_or(2.0));
+        }
         let from = source.as_ref().map(|s| s.name.clone());
         let title = ask.title.or_else(|| Some(prompt.lines().next().unwrap_or_default().chars().take(120).collect::<String>()).filter(|s| !s.is_empty()));
         let job = Job {
@@ -371,7 +449,7 @@ impl Core {
             let Some(way) = way_of(&j) else { continue };
             let old = way.engine_version.as_deref().is_some_and(|v| !self.installer.at_least(way.engine, v));
             let engine = Some(way.engine).filter(|e| !self.installer.ready(*e) || old).map(|e| format!("engine:{}", e.id()));
-            let waiting = way.models().find(|m| !self.downloads.ready(m)).map(|m| format!("model:{m}")).or(engine);
+            let waiting = needs(way, &j.params).into_iter().find(|m| !self.downloads.ready(m)).map(|m| format!("model:{m}")).or(engine);
             if waiting != j.waiting {
                 self.change(&j.id, |j| j.waiting = waiting);
             }
@@ -443,7 +521,20 @@ impl Core {
                         j.params.insert("lyrics".into(), json!(words.trim()));
                     });
                 }
-                lane.run(&self, engine, &task, &reporter).await
+                // a voice from a recording: a clean copy that every voice model reads
+                if let Some(id) = task.params.get("sample").and_then(Value::as_str).map(String::from) {
+                    let a = self.asset(&id)?.ok_or_else(|| Trouble::Input("The recording for the voice was deleted.".into()))?;
+                    let to = self.paths.work().join(format!("{}-voice.wav", job.id));
+                    crate::media::voice_sample(&self.ffmpeg()?, &self.asset_path(&a), &to, 20.0)
+                        .await
+                        .map_err(|e| Trouble::Input(format!("“{}” could not be read: {e}", a.name)))?;
+                    task.params.insert("sample".into(), json!(to));
+                }
+                if job.capability == "video.revise" {
+                    self.change_clip(&mut lane, engine, &task, &reporter).await
+                } else {
+                    lane.run(&self, engine, &task, &reporter).await
+                }
             };
             tokio::select! {
                 r = work => r,
@@ -455,6 +546,54 @@ impl Core {
             Err(e) => Err(e),
         };
         self.conclude(&job, result, reporter, started);
+    }
+
+    fn ffmpeg(&self) -> Result<PathBuf> {
+        crate::engines::install::ffmpeg(&self.paths.engines()).ok_or_else(|| anyhow!("ffmpeg is missing. Install the picture engine from Models, which brings it."))
+    }
+
+    /// Changes a clip five seconds at a time, at 24 frames a second, then joins the parts and puts the sound back.
+    async fn change_clip(&self, lane: &mut crate::engines::Lane, engine: Engine, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
+        let (asset, path) = task.source.clone().ok_or_else(|| Trouble::Input("There is no clip to change.".into()))?;
+        let ffmpeg = self.ffmpeg()?;
+        let work = self.paths.work().join(&task.job.id);
+        std::fs::create_dir_all(&work)?;
+        let result = async {
+            r.phase("read", 0.0, 0.0);
+            let even = work.join("clip.mp4");
+            crate::media::even_clip(&ffmpeg, &path, &even).await.map_err(|e| Trouble::Input(format!("“{}” could not be read: {e}", asset.name)))?;
+            let plan = pieces(asset.seconds.unwrap_or(2.0));
+            let many = plan.len() > 1;
+            let mut made = vec![];
+            let mut meta = Value::Null;
+            for (i, (start, frames, skip)) in plan.iter().enumerate() {
+                if r.stopped() {
+                    return Err(Trouble::Stopped);
+                }
+                r.set_piece(if many { i + 1 } else { 0 });
+                let mut part = Task { job: task.job.clone(), params: task.params.clone(), workflow: task.workflow.clone(), source: Some((asset.clone(), even.clone())) };
+                // the model takes 4n+1 frames
+                part.params.insert("start".into(), json!(start));
+                part.params.insert("frames".into(), json!((frames.max(&9) - 1) / 4 * 4 + 1));
+                let Outcome::File(m) = lane.run(self, engine, &part, r).await? else { return Err(anyhow!("the video engine gave no clip").into()) };
+                if meta.is_null() {
+                    meta = m.meta.clone();
+                }
+                let keep = work.join(format!("part-{i}.mp4"));
+                std::fs::copy(&m.path, &keep)?;
+                let _ = std::fs::remove_file(&m.path);
+                made.push((keep, *skip));
+            }
+            r.set_piece(0);
+            r.phase(if many { "join" } else { "save" }, 0.0, 0.0);
+            let sound = crate::media::has_audio(&ffmpeg, &path).await.then_some(path.as_path());
+            let out = self.paths.work().join(format!("{}.mp4", task.job.id));
+            crate::media::join_parts(&ffmpeg, &made, sound, &out).await?;
+            Ok(Outcome::File(crate::assets::Made { path: out, kind: "video".into(), meta, text: None }))
+        }
+        .await;
+        let _ = std::fs::remove_dir_all(&work);
+        result
     }
 
     fn prepare(&self, job: &Job) -> Result<Task, Trouble> {
@@ -471,12 +610,11 @@ impl Core {
                 let mut a = self.asset(id)?.ok_or_else(|| Trouble::Input("The file to start from was deleted.".into()))?;
                 // a 3D model is changed through the picture it was made from
                 if cap.id == "3d.revise" {
-                    a = a
-                        .from
-                        .as_ref()
-                        .and_then(|f| self.asset(f).ok().flatten())
-                        .filter(|p| p.kind == "image")
-                        .ok_or_else(|| Trouble::Input("This model was not made from a picture in the library, so it cannot be changed this way.".into()))?;
+                    let made_from = a.from.as_ref().and_then(|f| self.asset(f).ok().flatten()).filter(|p| p.kind == "image");
+                    // a model brought in from elsewhere: the view of it that the window took
+                    a = made_from.or_else(|| self.view_of(&a.id)).ok_or_else(|| {
+                        Trouble::Input("This model has no picture to change it through. Press Change on it in the null window, which takes a picture of it first.".into())
+                    })?;
                 }
                 let p = self.asset_path(&a);
                 if !p.exists() {
@@ -488,6 +626,15 @@ impl Core {
         };
         if let Some((a, _)) = &source {
             fit_to(cap, &mut params, a);
+        }
+        // only a part of a recording: the same workflow with that part marked
+        let mut workflow = workflow;
+        if cap.id == "audio.revise"
+            && part_of(&params).is_some()
+            && let Some(w) = &workflow
+        {
+            let part = format!("{w}.part");
+            workflow = Some(if crate::registry::WORKFLOWS.contains_key(part.as_str()) { part } else { return Err(anyhow!("{w} cannot change a part").into()) });
         }
         Ok(Task { job: job.clone(), params, workflow, source })
     }
@@ -521,7 +668,7 @@ impl Core {
     }
 
     async fn finish(&self, job: &Job, o: Outcome, started: i64) -> Result<Done> {
-        let made = match o {
+        let mut made = match o {
             Outcome::Text { text, output } => return Ok(Done { text: Some(text), output, ..Default::default() }),
             Outcome::File(m) => m,
         };
@@ -539,7 +686,16 @@ impl Core {
             _ => ("", ""),
         };
         let mut how = how.to_string();
+        let mut tags: Vec<String> = if job.capability == "image.cutout" { vec!["cut-out".into()] } else { vec![] };
+        let painted = job.params.get("mask").and_then(Value::as_str).map(|m| self.mask_path(m));
         if job.capability == "image.edit"
+            && let (Some(mask), Some(s)) = (&painted, &source)
+        {
+            // what was painted changes, and nothing else
+            let (original, edited, mask) = (self.asset_path(s), made.path.clone(), mask.clone());
+            tokio::task::spawn_blocking(move || crate::assets::keep_outside(&original, &edited, &mask)).await??;
+            how = "Edited where you painted".into();
+        } else if job.capability == "image.edit"
             && job.params.get("keep").and_then(Value::as_bool).unwrap_or(true)
             && let Some(s) = &source
         {
@@ -549,6 +705,20 @@ impl Core {
                 Ok(_) => {}
                 Err(e) => tracing::warn!("the rest of the picture was not kept: {e:#}"),
             }
+        }
+        if job.capability == "audio.revise"
+            && let (Some((start, end)), Some(s)) = (part_of(&job.params), &source)
+        {
+            made.path = crate::media::keep_rest_of_sound(&self.ffmpeg()?, &self.asset_path(s), &made.path, start, end).await?;
+            how = format!("Changed from {} to {}", clock(start), clock(end));
+        }
+        let _ = std::fs::remove_file(self.paths.work().join(format!("{}-voice.wav", job.id)));
+        let voiced = source.as_ref().is_some_and(|s| s.tags.iter().any(|t| t == "voice from a recording")) && engine_of(job) == Some(Engine::Voice);
+        if job.params.get("sample").is_some() || voiced {
+            tags.push("voice from a recording".into());
+        }
+        if job.kind == "audio" && ["audio.speak", "audio.revise"].contains(&job.capability.as_str()) && engine_of(job) == Some(Engine::Voice) {
+            tags.push("made voice".into()); // speech that no person spoke, so it is never taken for a real recording
         }
         let name = match &source {
             Some(s) if !after.is_empty() => format!("{}, {after}", s.name),
@@ -595,7 +765,7 @@ impl Core {
             how: Some(how).filter(|s| !s.is_empty()),
             // a result is only as free as the least free thing it was made from
             licence: strictest(model.map(|m| m.licence.as_str()).unwrap_or("open"), source.as_ref().map(|s| s.licence.as_str()).unwrap_or("open")).into(),
-            tags: if job.capability == "image.cutout" { vec!["cut-out".into()] } else { vec![] },
+            tags,
             recipe: Some(
                 json!({"capability": job.capability, "model": job.model_id, "quality": job.quality, "params": job.params, "parts": made.meta.get("parts"), "null": env!("CARGO_PKG_VERSION")}),
             ),
@@ -758,9 +928,68 @@ struct Done {
     output: Option<Value>,
 }
 
+/// The longest clip that can be changed: twelve pieces of five seconds.
+const MAX_VIDEO_SECONDS: f64 = 61.0;
+/// Frames in one piece of a clip that is changed: the most the video model takes at once.
+const PIECE: usize = 121;
+
+/// Which frames each piece of a clip covers, at 24 frames a second: (first frame, frames, frames to drop at its start).
+/// The last piece is moved back to end with the clip, so every piece has the full length; the frames it repeats are dropped.
+pub fn pieces(seconds: f64) -> Vec<(usize, usize, usize)> {
+    let total = ((seconds * 24.0).round() as usize).max(9);
+    if total <= PIECE {
+        return vec![(0, total, 0)];
+    }
+    let mut out = vec![];
+    let mut at = 0;
+    while at < total {
+        if at + PIECE >= total {
+            let start = total - PIECE;
+            out.push((start, PIECE, at - start));
+            break;
+        }
+        out.push((at, PIECE, 0));
+        at += PIECE;
+    }
+    out
+}
+
+/// The phases of a clip that is changed in pieces: each piece is woven and finished in turn, then they are joined.
+fn in_pieces(phases: &[Phase], seconds: f64) -> Vec<Phase> {
+    let n = pieces(seconds).len();
+    if n == 1 {
+        return phases.to_vec();
+    }
+    let mut out: Vec<Phase> = phases.iter().filter(|p| ["load", "read"].contains(&p.id.as_str())).cloned().collect();
+    for i in 1..=n {
+        for p in phases.iter().filter(|p| ["generate", "decode"].contains(&p.id.as_str())) {
+            out.push(Phase { id: format!("{}~{i}", p.id), label: format!("{}, part {i} of {n}", p.label), ..p.clone() });
+        }
+    }
+    out.push(Phase { id: "join".into(), label: "Joining the parts and the sound".into(), ms: 4000, ..phases.last().cloned().unwrap_or_default() });
+    out
+}
+
 /// Writes words for songs.
 const WRITER: &str = "qwen3.5-4b";
 const LYRICIST: &str = "Write song lyrics for the description you are given. Use short lines that can be sung, in the language of the description. Mark the parts with [verse], [chorus] and [bridge] on their own lines. Two verses and a chorus are enough. Reply with the lyrics only.";
+
+/// The part of a recording to change, if only a part is: (start, end) in seconds.
+fn part_of(p: &crate::types::Params) -> Option<(f64, f64)> {
+    let (s, e) = (p.get("start").and_then(Value::as_f64).unwrap_or(0.0), p.get("end").and_then(Value::as_f64).unwrap_or(0.0));
+    (e > s + 0.4).then_some((s, e))
+}
+
+/// Every model a job needs: the way's own, and any that a chosen setting adds, such as a voice.
+fn needs(way: &Way, settings: &crate::types::Params) -> Vec<String> {
+    way.models().map(String::from).chain(way.chosen_models(settings)).collect()
+}
+
+/// Seconds as minutes and seconds, such as 1:05.
+fn clock(s: f64) -> String {
+    let s = s.round() as i64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
 
 fn way_of(j: &Job) -> Option<&'static Way> {
     capabilities::capability(&j.capability)?.ways.iter().find(|w| w.model == j.model_id)
@@ -896,6 +1125,8 @@ pub struct Reporter {
     phases: Vec<Phase>,
     pub cancel: CancellationToken,
     live: Mutex<Live>,
+    /// the part of a long clip being made, from 1; its phases are named like generate~2
+    piece: std::sync::atomic::AtomicUsize,
 }
 
 impl Reporter {
@@ -903,7 +1134,7 @@ impl Reporter {
         let now = Instant::now();
         let live =
             Live { phase: 0, step: 0.0, steps: 0.0, pass: 0, frac: 0.0, since: now, times: vec![], told: now, picture: 0, gpu: Gpu::default(), seen: Seen::default() };
-        Self { core, id: job.id.clone(), phases: job.phases.clone(), cancel, live: Mutex::new(live) }
+        Self { core, id: job.id.clone(), phases: job.phases.clone(), cancel, live: Mutex::new(live), piece: 0.into() }
     }
     fn lock(&self) -> MutexGuard<'_, Live> {
         self.live.lock().unwrap_or_else(|e| e.into_inner())
@@ -914,6 +1145,16 @@ impl Reporter {
 
     /// The engine reached a phase, or a step within it. No steps means that only time can tell.
     pub fn phase(&self, id: &str, step: f64, steps: f64) {
+        let piece = self.piece.load(std::sync::atomic::Ordering::Relaxed);
+        let own = format!("{id}~{piece}");
+        let id = if piece > 0 && self.phases.iter().any(|p| p.id == own) {
+            own.as_str()
+        } else if piece > 0 && id == "save" {
+            // a part is saved and joined later: its saving belongs to finishing it
+            return self.phase("decode", 1.0, 0.0);
+        } else {
+            id
+        };
         let Some(at) = self.phases.iter().position(|p| p.id == id) else { return };
         let mut l = self.lock();
         if at < l.phase {
@@ -939,6 +1180,25 @@ impl Reporter {
             l.step = step; // words written so far: the length is not known ahead
         }
         if moved || l.told.elapsed() > Duration::from_millis(90) {
+            self.tell(&mut l);
+        }
+    }
+    /// Which part of a long clip is being made now.
+    pub fn set_piece(&self, n: usize) {
+        self.piece.store(n, std::sync::atomic::Ordering::Relaxed);
+    }
+    /// A short line under the bar about what is happening inside a phase, or none.
+    pub fn note(&self, text: Option<&str>) {
+        let changed = {
+            let mut s = self.core.jobs.lock();
+            let Some(j) = s.list.iter_mut().find(|j| j.id == self.id) else { return };
+            let new = text.map(String::from);
+            let changed = j.note != new;
+            j.note = new;
+            changed
+        };
+        if changed {
+            let mut l = self.lock();
             self.tell(&mut l);
         }
     }
@@ -1034,6 +1294,43 @@ impl Reporter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sizes_read_in_a_fitting_unit() {
+        assert_eq!(
+            (util::size(523_420), util::size(12_400_000), util::size(3_400_000_000), util::size(1)),
+            ("524 KB".into(), "12 MB".into(), "3.4 GB".into(), "1 KB".into())
+        );
+    }
+    #[test]
+    fn long_clips_are_cut_into_parts_that_cover_every_frame_once() {
+        assert_eq!(pieces(2.0), vec![(0, 48, 0)]);
+        assert_eq!(pieces(121.0 / 24.0), vec![(0, 121, 0)]);
+        assert_eq!(pieces(10.0), vec![(0, 121, 0), (119, 121, 2)]);
+        for s in [5.1, 7.3, 10.0, 24.9, 33.3, 60.0] {
+            let p = pieces(s);
+            let total = (s * 24.0).round() as usize;
+            let kept: usize = p.iter().map(|(_, n, skip)| n - skip).sum();
+            assert_eq!(kept, total, "{s} s");
+            assert!(p.iter().all(|(start, n, _)| *n == PIECE && start + n <= total), "{s} s: {p:?}");
+            // what each part keeps follows on from the part before
+            let mut at = 0;
+            for (start, n, skip) in &p {
+                assert_eq!(start + skip, at);
+                at = start + n;
+            }
+        }
+        let phases = vec![
+            Phase { id: "load".into(), ms: 1, ..Default::default() },
+            Phase { id: "read".into(), ms: 1, ..Default::default() },
+            Phase { id: "generate".into(), ms: 1, ..Default::default() },
+            Phase { id: "decode".into(), ms: 1, ..Default::default() },
+            Phase { id: "save".into(), ms: 1, ..Default::default() },
+        ];
+        let ids: Vec<String> = in_pieces(&phases, 10.0).into_iter().map(|p| p.id).collect();
+        assert_eq!(ids, ["load", "read", "generate~1", "decode~1", "generate~2", "decode~2", "join"]);
+        assert_eq!(in_pieces(&phases, 3.0).len(), 5, "a short clip keeps its phases");
+    }
     #[test]
     fn names_are_cut_between_words() {
         assert_eq!(short("A small reading room seen from above, morning light, dust in the air"), "A small reading room seen from above, morning");

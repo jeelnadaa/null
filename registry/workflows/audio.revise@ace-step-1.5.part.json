@@ -1,0 +1,216 @@
+{
+ "id": "audio.revise@ace-step-1.5.part",
+ "engine": "comfy",
+ "model": "ace-step-1.5",
+ "params": {
+  "prompt": "",
+  "lyrics": "[Instrumental]",
+  "seed": 1,
+  "seconds": 10,
+  "steps": 50,
+  "bpm": 110,
+  "key": "C major",
+  "language": "en",
+  "audio": "",
+  "change": 0.35,
+  "start": 0,
+  "end": 0
+ },
+ "stages": [
+  {
+   "id": "load",
+   "label": "Loading into memory",
+   "nodes": [
+    "clip",
+    "audio",
+    "vae",
+    "known",
+    "part"
+   ]
+  },
+  {
+   "id": "plan",
+   "label": "Writing the score",
+   "unit": "notes",
+   "nodes": [
+    "text"
+   ]
+  },
+  {
+   "id": "generate",
+   "label": "Composing",
+   "unit": "steps",
+   "nodes": [
+    "unet",
+    "sample"
+   ]
+  },
+  {
+   "id": "decode",
+   "label": "Finishing",
+   "nodes": [
+    "decode"
+   ]
+  },
+  {
+   "id": "save",
+   "label": "Saving",
+   "nodes": [
+    "save"
+   ]
+  }
+ ],
+ "output": {
+  "node": "save",
+  "kind": "audio"
+ },
+ "graph": {
+  "clip": {
+   "class_type": "DualCLIPLoader",
+   "inputs": {
+    "clip_name1": "qwen_0.6b_ace15.safetensors",
+    "clip_name2": "qwen_1.7b_ace15.safetensors",
+    "type": "ace",
+    "device": "default"
+   }
+  },
+  "text": {
+   "class_type": "TextEncodeAceStepAudio1.5",
+   "inputs": {
+    "clip": [
+     "clip",
+     0
+    ],
+    "tags": "$prompt",
+    "lyrics": "$lyrics",
+    "seed": "$seed",
+    "bpm": "$bpm",
+    "duration": "$seconds",
+    "timesignature": "4",
+    "language": "$language",
+    "keyscale": "$key",
+    "generate_audio_codes": true,
+    "cfg_scale": 2,
+    "temperature": 0.85,
+    "top_p": 0.9,
+    "top_k": 0,
+    "min_p": 0
+   }
+  },
+  "zero": {
+   "class_type": "ConditioningZeroOut",
+   "inputs": {
+    "conditioning": [
+     "text",
+     0
+    ]
+   }
+  },
+  "unet": {
+   "class_type": "UNETLoader",
+   "inputs": {
+    "unet_name": "acestep_v1.5_sft.safetensors",
+    "weight_dtype": "default"
+   }
+  },
+  "shift": {
+   "class_type": "ModelSamplingAuraFlow",
+   "inputs": {
+    "model": [
+     "unet",
+     0
+    ],
+    "shift": 3
+   }
+  },
+  "sample": {
+   "class_type": "KSampler",
+   "inputs": {
+    "model": [
+     "shift",
+     0
+    ],
+    "positive": [
+     "text",
+     0
+    ],
+    "negative": [
+     "zero",
+     0
+    ],
+    "latent_image": [
+     "part",
+     0
+    ],
+    "seed": "$seed",
+    "steps": "$steps",
+    "cfg": 7,
+    "sampler_name": "euler",
+    "scheduler": "simple",
+    "denoise": "$change"
+   }
+  },
+  "vae": {
+   "class_type": "VAELoader",
+   "inputs": {
+    "vae_name": "ace_1.5_vae.safetensors"
+   }
+  },
+  "decode": {
+   "class_type": "VAEDecodeAudio",
+   "inputs": {
+    "samples": [
+     "sample",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   }
+  },
+  "save": {
+   "class_type": "SaveAudioMP3",
+   "inputs": {
+    "audio": [
+     "decode",
+     0
+    ],
+    "filename_prefix": "$job",
+    "quality": "V0"
+   }
+  },
+  "audio": {
+   "class_type": "LoadAudio",
+   "inputs": {
+    "audio": "$audio"
+   }
+  },
+  "known": {
+   "class_type": "VAEEncodeAudio",
+   "inputs": {
+    "audio": [
+     "audio",
+     0
+    ],
+    "vae": [
+     "vae",
+     0
+    ]
+   }
+  },
+  "part": {
+   "class_type": "NullAudioPart",
+   "inputs": {
+    "samples": [
+     "known",
+     0
+    ],
+    "start": "$start",
+    "end": "$end",
+    "seconds": "$seconds",
+    "fade": 0.4
+   }
+  }
+ }
+}

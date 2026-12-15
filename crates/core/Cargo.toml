@@ -9,6 +9,7 @@ description = "The engine room of null: storage, queue, GPU lane, engines, downl
 anyhow = "1"
 axum = { version = "0.8", features = ["multipart"] }
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 cpal = "0.16"
 dirs = "6"
 futures-util = "0.3"

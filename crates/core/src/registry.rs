@@ -34,6 +34,9 @@ pub struct Model {
     pub source: String,
     pub files: Vec<String>,
     pub size: u64,
+    /// a part of another model, such as one voice, that is downloaded when it is chosen and not listed alone
+    #[serde(default)]
+    pub hidden: bool,
 }
 #[derive(Deserialize)]
 pub struct Registry {
@@ -78,7 +81,9 @@ pub static WORKFLOWS: LazyLock<HashMap<String, Workflow>> = LazyLock::new(|| {
         "audio.effects@stable-audio-3-sfx",
         "audio.music@ace-step-1.5",
         "audio.revise@ace-step-1.5",
+        "audio.revise@ace-step-1.5.part",
         "audio.revise@stable-audio-3-sfx",
+        "audio.revise@stable-audio-3-sfx.part",
         "image.cutout@birefnet-v2",
         "image.edit@flux-2-klein-4b",
         "image.edit@flux-3-klein",
@@ -133,6 +138,29 @@ mod tests {
             }
             let filled = w.fill(&serde_json::from_value(serde_json::json!({"prompt": "a", "job": "j", "image": "i.png", "video": "v.mp4"})).unwrap());
             assert!(!filled.to_string().contains("\"$"), "{} leaves a parameter unfilled", w.id);
+        }
+    }
+    #[test]
+    fn every_workflow_file_is_built_in() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/workflows");
+        let files: Vec<String> = std::fs::read_dir(dir).unwrap().flatten().filter_map(|f| f.file_name().to_str()?.strip_suffix(".json").map(String::from)).collect();
+        for f in &files {
+            assert!(WORKFLOWS.contains_key(f), "{f} is in registry/workflows but not in the list above");
+        }
+        assert_eq!(files.len(), WORKFLOWS.len());
+    }
+    #[test]
+    fn every_chosen_extra_is_a_known_model() {
+        for c in crate::capabilities::CAPABILITIES.iter() {
+            for w in &c.ways {
+                for p in &w.params {
+                    for o in &p.options {
+                        if let Some(m) = o["needs"].as_str() {
+                            assert!(REGISTRY.model(m).is_some_and(|m| m.hidden), "{} {} needs unknown model {m}", c.id, w.model);
+                        }
+                    }
+                }
+            }
         }
     }
     #[test]

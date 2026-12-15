@@ -10,10 +10,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
     collections::BTreeMap,
+    path::Path,
     sync::{Arc, Mutex},
 };
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Step {
     pub id: u32,
     pub cap: String,
@@ -24,6 +25,32 @@ pub struct Step {
     /// Empty means the run's own words.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prompt: String,
+    /// the model for this step; none means the best one that is ready
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// that model's settings for this step
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub params: crate::types::Params,
+}
+
+/// What starts a pipeline without a click.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Trigger {
+    /// folder: each new file put in a folder; daily: once a day at a time; hourly: once an hour
+    pub kind: String,
+    #[serde(default)]
+    pub folder: String,
+    /// for daily, the local time as HH:MM
+    #[serde(default)]
+    pub at: String,
+    /// the words the run starts with
+    #[serde(default)]
+    pub prompt: String,
+    /// the project its results go to
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub on: bool,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Pipeline {
@@ -38,6 +65,8 @@ pub struct Pipeline {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub example: String,
     pub steps: Vec<Step>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<Trigger>,
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct Going {
@@ -84,7 +113,12 @@ fn examples() -> Vec<Pipeline> {
         what: what.into(),
         from: from.map(String::from),
         example: example.into(),
-        steps: steps.iter().enumerate().map(|(i, (cap, ask, words))| Step { id: i as u32 + 1, cap: cap.to_string(), ask: *ask, prompt: words.to_string() }).collect(),
+        steps: steps
+            .iter()
+            .enumerate()
+            .map(|(i, (cap, ask, words))| Step { id: i as u32 + 1, cap: cap.to_string(), ask: *ask, prompt: words.to_string(), model: None, params: Default::default() })
+            .collect(),
+        trigger: None,
     };
     vec![
         p(
@@ -199,12 +233,73 @@ pub fn check(steps: &[Step], from: Option<&str>) -> Result<()> {
         {
             bail!("“{}” has nothing to work on. Start from a {n}, or add a step before it that makes one.", c.label);
         }
+        if let Some(m) = &s.model
+            && !c.ways.iter().any(|w| w.model == *m)
+        {
+            bail!("“{}” cannot be done with {m}.", c.label);
+        }
         let wrote = steps[..i].iter().any(|x| writes(&x.cap));
         if (s.prompt.contains("{text}") || c.needs.as_deref() == Some("text")) && !wrote {
             bail!("“{}” uses written text, so a step before it must write some.", c.label);
         }
     }
     Ok(())
+}
+
+/// Refuses a trigger that could never fire, or that would start runs without what they need.
+pub fn check_trigger(p: &Pipeline, t: &Trigger) -> Result<()> {
+    match t.kind.as_str() {
+        "folder" => {
+            if p.from.is_none() {
+                bail!("A pipeline that starts from words cannot start from a folder. Choose what it starts from first.");
+            }
+            let f = Path::new(&t.folder);
+            if !f.is_absolute() || !f.is_dir() {
+                bail!("Choose a folder that exists.");
+            }
+        }
+        "daily" => {
+            if parse_time(&t.at).is_none() {
+                bail!("Choose a time of day, such as 09:30.");
+            }
+        }
+        "hourly" => {}
+        _ => bail!("null does not know that kind of start."),
+    }
+    if p.from.is_none() && t.prompt.trim().is_empty() {
+        bail!("Write the words it starts with.");
+    }
+    check(&p.steps, p.from.as_deref())
+}
+
+fn parse_time(s: &str) -> Option<chrono::NaiveTime> {
+    chrono::NaiveTime::parse_from_str(s.trim(), "%H:%M").ok()
+}
+fn today() -> String {
+    chrono::Local::now().format("%Y-%m-%d").to_string()
+}
+
+/// Whether a schedule has come: daily once its time has passed on a day it has not run yet; hourly an hour after the last run.
+pub fn due(t: &Trigger, now: chrono::NaiveDateTime, last_day: Option<&str>, last_ms: i64, now_ms: i64) -> bool {
+    match t.kind.as_str() {
+        "daily" => parse_time(&t.at).is_some_and(|at| now.time() >= at && last_day != Some(now.date().format("%Y-%m-%d").to_string().as_str())),
+        "hourly" => now_ms - last_ms >= 3_600_000,
+        _ => false,
+    }
+}
+
+/// The files of one kind in a folder, with when each last changed. Not in folders inside it.
+fn files_in(dir: &Path, kind: &str) -> serde_json::Map<String, serde_json::Value> {
+    let mut out = serde_json::Map::new();
+    for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = f.file_name().to_string_lossy().to_string();
+        let ok = f.file_type().is_ok_and(|t| t.is_file()) && crate::assets::type_of(&name).is_some_and(|(_, k, _)| k == kind) && !name.starts_with('.');
+        let at = f.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64);
+        if ok && let Some(at) = at {
+            out.insert(name, json!(at));
+        }
+    }
+    out
 }
 
 /// Steps that give text, not a file.
@@ -237,8 +332,87 @@ impl Core {
         self.db.list("pipelines")
     }
     pub fn save_pipeline(&self, p: &Pipeline) -> Result<()> {
+        if let Some(t) = p.trigger.as_ref().filter(|t| t.on) {
+            check_trigger(p, t)?;
+            // files that are already in the folder are not new: only files added from now on start a run
+            let key = format!("trigger.{}", p.id);
+            let before = self.db.kv(&key).unwrap_or(json!({}));
+            if t.kind == "folder" && before["folder"].as_str() != Some(t.folder.as_str()) {
+                self.db.set_kv(&key, &json!({"folder": t.folder, "seen": files_in(Path::new(&t.folder), p.from.as_deref().unwrap_or("")), "last": util::now()}))?;
+            } else if t.kind != "folder" && (before["kind"].as_str() != Some(t.kind.as_str()) || before["at"].as_str() != Some(t.at.as_str())) {
+                // a schedule starts counting now: turning it on never starts a run at once, and a time
+                // later today still runs today
+                let passed = parse_time(&t.at).is_some_and(|at| chrono::Local::now().time() >= at);
+                self.db.set_kv(&key, &json!({"kind": t.kind, "at": t.at, "last": util::now(), "day": if passed { today() } else { String::new() }}))?;
+            }
+        }
         self.db.put("pipelines", &p.id, util::now(), p)?;
         self.emit("pipeline", json!(p));
+        Ok(())
+    }
+
+    /// Runs on its own: starts the pipelines whose trigger has come.
+    pub async fn watch_triggers(self: Arc<Self>) {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            if let Err(e) = self.clone().fire_triggers().await {
+                tracing::warn!("pipeline triggers: {e:#}");
+            }
+        }
+    }
+    async fn fire_triggers(self: Arc<Self>) -> Result<()> {
+        for p in self.saved_pipelines()? {
+            let Some(t) = p.trigger.clone().filter(|t| t.on) else { continue };
+            let key = format!("trigger.{}", p.id);
+            let mut state = self.db.kv(&key).unwrap_or(json!({}));
+            let project = if self.project(&t.project).is_some() { t.project.clone() } else { "first".into() };
+            match t.kind.as_str() {
+                "folder" => {
+                    let kind = p.from.clone().unwrap_or_default();
+                    let now = files_in(Path::new(&t.folder), &kind);
+                    let seen = state["seen"].as_object().cloned().unwrap_or_default();
+                    // a file is new when it was not there, and has not changed for a few seconds, so it is whole
+                    let settled = util::now() - 4000;
+                    let fresh: Vec<String> =
+                        now.iter().filter(|(f, at)| !seen.contains_key(*f) && at.as_i64().is_some_and(|a| a < settled)).map(|(f, _)| f.clone()).take(5).collect();
+                    for f in &fresh {
+                        state["seen"][f] = now[f].clone();
+                        self.db.set_kv(&key, &state)?;
+                        let from = Path::new(&t.folder).join(f);
+                        let copy = self.paths.work().join(format!("{}-{f}", util::id("in")));
+                        if let Err(e) = tokio::fs::copy(&from, &copy).await {
+                            tracing::warn!("could not read {}: {e}", from.display());
+                            continue;
+                        }
+                        let a = self.import_copy(copy, f, &project, None).await?;
+                        match self.run_pipeline(&p.id, &t.prompt, Some(&a.id), &project, None) {
+                            Ok(_) => self.emit("toast", json!({"title": format!("{} started", p.name), "body": format!("For {f}, which was put in {}.", t.folder)})),
+                            Err(e) => self.emit("toast", json!({"title": format!("{} did not start", p.name), "body": e.to_string(), "tone": "bad"})),
+                        }
+                    }
+                    // files that were taken away may come back as new
+                    if let Some(s) = state["seen"].as_object_mut() {
+                        s.retain(|f, _| now.contains_key(f));
+                    }
+                    self.db.set_kv(&key, &state)?;
+                }
+                "daily" | "hourly" => {
+                    let last = state["last"].as_i64().unwrap_or(0);
+                    if !due(&t, chrono::Local::now().naive_local(), state["day"].as_str(), last, util::now()) {
+                        continue;
+                    }
+                    state["last"] = json!(util::now());
+                    state["day"] = json!(today());
+                    (state["kind"], state["at"]) = (json!(t.kind), json!(t.at));
+                    self.db.set_kv(&key, &state)?;
+                    match self.run_pipeline(&p.id, &t.prompt, None, &project, None) {
+                        Ok(_) => self.emit("toast", json!({"title": format!("{} started", p.name), "body": "It runs on its schedule."})),
+                        Err(e) => self.emit("toast", json!({"title": format!("{} did not start", p.name), "body": e.to_string(), "tone": "bad"})),
+                    }
+                }
+                _ => {}
+            }
+        }
         Ok(())
     }
 
@@ -306,7 +480,7 @@ impl Core {
         });
         let text = g.steps[..g.i].iter().rev().find_map(|x| g.texts.get(&x.id)).cloned().unwrap_or_default();
         let words = if s.prompt.trim().is_empty() { g.prompt.clone() } else { s.prompt.replace("{prompt}", &g.prompt).replace("{text}", &text) };
-        let mut params = crate::types::Params::new();
+        let mut params = s.params.clone();
         if c.needs.as_deref() == Some("text") {
             params.insert("text".into(), json!(text));
         }
@@ -317,6 +491,7 @@ impl Core {
             prompt: words,
             source,
             params,
+            model: s.model.clone(),
             project: Some(g.project.clone()),
             title: Some(format!("{}, {}", g.name, c.label.to_lowercase())),
             ..Default::default()
@@ -397,11 +572,36 @@ impl Core {
 mod tests {
     use super::*;
     #[test]
+    fn schedules_come_once_and_folders_must_exist() {
+        let at = |s: &str| chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap();
+        let daily = Trigger { kind: "daily".into(), at: "09:30".into(), prompt: "x".into(), on: true, ..Default::default() };
+        assert!(!due(&daily, at("2026-12-16 09:00"), Some("2026-12-15"), 0, 0), "not yet");
+        assert!(due(&daily, at("2026-12-16 09:31"), Some("2026-12-15"), 0, 0), "its time has come");
+        assert!(!due(&daily, at("2026-12-16 18:00"), Some("2026-12-16"), 0, 0), "once a day");
+        let hourly = Trigger { kind: "hourly".into(), ..daily.clone() };
+        assert!(!due(&hourly, at("2026-12-16 10:00"), None, 1_000, 1_000 + 3_599_000));
+        assert!(due(&hourly, at("2026-12-16 10:00"), None, 1_000, 1_000 + 3_600_000));
+        let pipes = examples();
+        let notes = pipes.iter().find(|p| p.id == "notes").unwrap();
+        let asset = pipes.iter().find(|p| p.id == "asset").unwrap();
+        let d = tempfile::tempdir().unwrap();
+        let folder = |f: &str| Trigger { kind: "folder".into(), folder: f.into(), on: true, ..Default::default() };
+        assert!(check_trigger(notes, &folder(d.path().to_str().unwrap())).is_ok());
+        assert!(check_trigger(notes, &folder("relative/path")).is_err());
+        assert!(check_trigger(asset, &folder(d.path().to_str().unwrap())).is_err(), "words cannot come from a folder");
+        assert!(check_trigger(asset, &Trigger { at: "25:00".into(), ..daily.clone() }).is_err());
+        assert!(check_trigger(asset, &Trigger { prompt: " ".into(), ..daily.clone() }).is_err());
+        std::fs::write(d.path().join("talk.mp3"), b"x").unwrap();
+        std::fs::write(d.path().join("photo.png"), b"x").unwrap();
+        std::fs::create_dir(d.path().join("inner.mp3")).unwrap();
+        assert_eq!(files_in(d.path(), "audio").keys().collect::<Vec<_>>(), ["talk.mp3"]);
+    }
+    #[test]
     fn examples_are_valid_and_broken_ones_are_refused() {
         for p in examples() {
             check(&p.steps, p.from.as_deref()).unwrap_or_else(|e| panic!("{}: {e}", p.name));
         }
-        let s = |cap: &str| Step { id: 1, cap: cap.into(), ask: false, prompt: String::new() };
+        let s = |cap: &str| Step { id: 1, cap: cap.into(), ..Default::default() };
         assert!(check(&[s("3d.create"), s("image.generate")], None).is_err());
         assert!(check(&[s("3d.create")], Some("audio")).is_err(), "3D needs a picture, not a recording");
         assert!(check(&[s("image.cutout")], Some("image")).is_ok(), "a run can start from a picture");

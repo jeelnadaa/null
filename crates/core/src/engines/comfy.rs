@@ -26,12 +26,16 @@ pub struct Comfy {
     data: PathBuf,
 }
 
+const NULL_NODES: &str = include_str!("../../../../engines/comfy/null_nodes.py");
+
 impl Comfy {
     pub async fn start(core: &Core, r: &Reporter) -> Result<Self, Trouble> {
         let (root, data) = (core.paths.engines().join("comfy"), core.paths.engines().join("comfy-data"));
         for d in ["input", "output", "temp", "user", "custom_nodes"] {
             std::fs::create_dir_all(data.join(d))?;
         }
+        // null's own nodes, kept in step with this version of null
+        std::fs::write(root.join("custom_nodes").join("null_nodes.py"), NULL_NODES)?;
         let models = data.join("models.yaml");
         std::fs::write(&models, model_paths(&core.paths.models()))?;
         let port = util::free_port().await?;
@@ -207,11 +211,17 @@ impl Comfy {
             match e["type"].as_str().unwrap_or_default() {
                 "executing" if d["node"].is_null() && d["prompt_id"].is_string() => return if asked.is_some() { Err(Trouble::Stopped) } else { Ok(()) },
                 "executing" => {
-                    if let Some(s) = d["node"].as_str().and_then(stage_of) {
+                    if let Some(node) = d["node"].as_str()
+                        && let Some(s) = stage_of(node)
+                    {
                         r.phase(&s.id, 0.0, 0.0);
+                        // a sampler loads its model's weights before its first step, so until then that is what it does
+                        let sampler = w.graph[node]["class_type"].as_str().is_some_and(|c| c.contains("Sampler"));
+                        r.note(sampler.then_some("Loading the model"));
                     }
                 }
                 "progress" => {
+                    r.note(None);
                     if let Some(s) = d["node"].as_str().and_then(stage_of).filter(|s| s.unit.is_some()) {
                         r.phase(&s.id, d["value"].as_f64().unwrap_or(0.0), d["max"].as_f64().unwrap_or(0.0));
                     }

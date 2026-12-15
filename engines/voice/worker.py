@@ -114,6 +114,24 @@ class Voice:
             self.model = MODELS.get(self.job, ("qwen3-tts", m["folder"]), lambda: Qwen3TTSModel.from_pretrained(m["folder"], device_map=where, dtype=kind, attn_implementation="sdpa"))
         elif engine == "chatterbox":
             import chatterbox.tts_turbo as turbo
+            import librosa
+            import numpy as np
+
+            class Float32Librosa:
+                """Chatterbox was made for an older librosa that kept sound in 32-bit numbers. The newer one gives
+                64-bit numbers, which its speech tokenizer refuses, so its audio is turned back into 32-bit."""
+
+                def __getattr__(self, name):
+                    return getattr(librosa, name)
+
+                def load(self, *a, **k):
+                    y, sr = librosa.load(*a, **k)
+                    return y.astype(np.float32), sr
+
+                def resample(self, *a, **k):
+                    return librosa.resample(*a, **k).astype(np.float32)
+
+            turbo.librosa = Float32Librosa()
 
             def make():
                 # its files may be in two folders: null's and the Hugging Face cache
@@ -126,6 +144,15 @@ class Voice:
 
             self.model = MODELS.get(self.job, ("chatterbox", m["folder"]), make)
             self.rate = self.model.sr
+            # Chatterbox keeps the last voice it was given, so its own voice is kept aside and put back
+            import copy
+
+            if not hasattr(self.model, "null_own_voice"):
+                self.model.null_own_voice = copy.deepcopy(self.model.conds)
+            if m.get("sample"):
+                self.model.prepare_conditionals(m["sample"], exaggeration=0.5)
+            else:
+                self.model.conds = copy.deepcopy(self.model.null_own_voice)
         else:
             raise ValueError(f"Unknown voice engine {engine}")
 
@@ -150,10 +177,7 @@ class Voice:
 
             hook = self.model.model.talker.register_forward_hook(count)
             try:
-                if m.get("sample"):
-                    wavs, self.rate = self.model.generate_voice_clone(text=text, language=m.get("language") or "Auto", ref_audio=m["sample"], ref_text=m.get("sample_text") or None, x_vector_only_mode=not m.get("sample_text"))
-                else:
-                    wavs, self.rate = self.model.generate_custom_voice(text=text, language=m.get("language") or "Auto", speaker=m.get("voice") or "ryan", instruct=m.get("style") or None)
+                wavs, self.rate = self.model.generate_custom_voice(text=text, language=m.get("language") or "Auto", speaker=m.get("voice") or "ryan", instruct=m.get("style") or None)
             finally:
                 hook.remove()
             return np.asarray(wavs[0], dtype=np.float32)
@@ -162,7 +186,7 @@ class Voice:
 
         if m.get("seed"):
             torch.manual_seed(int(m["seed"]))
-        wav = self.model.generate(text, audio_prompt_path=m.get("sample") or None, temperature=float(m.get("temperature") or 0.8))
+        wav = self.model.generate(text, temperature=float(m.get("temperature") or 0.8))
         self.progress(done_before + wav.shape[-1] / self.rate)
         return wav.squeeze().cpu().numpy().astype(np.float32)
 

@@ -10,17 +10,17 @@
 
 | | |
 |---|---|
-| **Pictures** | Make, edit with words (only the part you name changes), upscale four times, cut out the background |
-| **Video** | From words, from a picture, change an existing clip, and smoother motion |
-| **Sound** | Speech in many voices, with [laugh] and [sigh] tags; songs with real singing and lyrics written for you; music, sound effects, transcription with subtitles. Change one sentence and only that sentence is spoken again |
-| **3D** | A textured model (GLB) from one picture, and changes to it in words |
+| **Pictures** | Make, edit with words, or paint where to change and nothing else changes; upscale four times, cut out the background |
+| **Video** | From words, from a picture, change an existing clip of up to a minute (its sound is kept), and smoother motion |
+| **Sound** | Speech in 58 voices and eight languages, with [laugh] and [sigh] tags, or in the voice of a recording you may use; songs with real singing and lyrics written for you; music, sound effects, transcription with subtitles. Change one sentence and only that sentence is spoken again; change one part of a song and the rest stays exactly as it was |
+| **3D** | A textured model (GLB) from one picture, and changes to it in words, also to models made elsewhere |
 | **Words** | Questions, writing, changes to a text, and descriptions of pictures. It knows which model in null is best for what |
 | **Dictation** | Hold a key in any app, speak, let go. It runs on the processor, so it never waits for the graphics card |
 
 - **Every wait has a real bar.** Steps, live pictures and time left come from the engine.
 - **Nothing downloads without your click.** null ships without models and engines, and shows the size first.
 - **Choose the model yourself, with its real settings.** Each model says what it is good at; ones that are not here yet download from the same menu. Models → *Which model for what* compares them.
-- **Pipelines** chain steps, such as words to picture to cut-out to 3D model, or a written intro that is spoken and given a jingle. Ten come built in; start one from the task menu under the prompt box, from Ctrl+K, or from the Pipelines screen.
+- **Pipelines** chain steps, such as words to picture to cut-out to 3D model, or a written intro that is spoken and given a jingle. Ten come built in. Each step can use its own model and settings. Start one from the task menu under the prompt box, from Ctrl+K, from the Pipelines screen, or let it start by itself when a file lands in a folder, every day at a time, or every hour.
 - **Statistics** show what you made, how long it took and which model did best. They never contain your words.
 - **Agents and your own projects** can use it, each with its own rules. [How to connect them](docs/CONNECT.md).
 

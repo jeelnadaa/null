@@ -20,6 +20,10 @@ Updated with every step. **Done** means built, tested and pushed.
 | Songs with singing, lyrics written by Qwen when none are given | Done |
 | Chatterbox Turbo voice with [laugh], [sigh] and mood tags | Done |
 | Ten built-in pipelines; steps that pass text along; pipelines that start from a file | Done |
+| Pipelines: a model and settings per step; starting by themselves from a folder, daily or hourly | Done |
+| Paint where a picture should change; change one part of a song or sound; long clips with their sound | Done, each tried on the graphics card |
+| A voice from a recording (with consent) in Chatterbox; Kokoro's 49 voices in eight languages | Done, each language checked by Whisper |
+| Changing 3D models brought in from elsewhere | Done |
 | More models (Wan VACE, voice cloning, rigging) | Planned |
 
 ## What has been tried for real
@@ -38,6 +42,14 @@ Updated with every step. **Done** means built, tested and pushed.
 - A 3D model was changed twice in a row; the second change started from the first one's picture.
 - The voice engine was installed from nothing in 45 s, with Chatterbox.
 - When the 3D surface of the window is lost, the cloth keeps weaving on a flat one, and the window says so in the log.
+- A painted edit ("make the fruit blue" over the apple only): every pixel outside the painted area stayed the original's, and the overall colour shift of the model was taken away, so no seam shows.
+- Seconds 10 to 18 of a 30-second song, and 3 to 6 of a rain sound, were made again: outside the part the sound equals the original to 1e-7, inside it changed, and the length stayed the same.
+- A 9-second, 30-frames-a-second clip with sound was changed in two parts: it came back 9.0 seconds long at 24 frames a second with its sound, the bar never went back, and "Loading the model" showed until the first step. A 65-second clip was refused.
+- Chatterbox spoke in the voice of a 14-second recording (similarity 0.96, against 0.67 for its own voice), its own voice came back exactly afterwards, and changing a sentence kept the recorded voice. Without the consent tick, or with a 1-second recording, it was refused.
+- Kokoro spoke English, Spanish, French, Italian, Portuguese, Chinese and Hindi, and Whisper heard each language back. A voice that was not downloaded was asked for first (524 KB).
+- A brought-in GLB with no picture was changed: the window took a view of it, FLUX 3 Klein changed the view, and TRELLIS.2 built it again.
+- A folder start: a file already in the folder started nothing, a new file started one run, and it never started twice. A daily start set a minute ahead ran once. A folder start for a pipeline that starts from words was refused and switched off.
+- Voice engine version 3 installed from nothing in under a minute.
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
 
@@ -50,6 +62,11 @@ Updated with every step. **Done** means built, tested and pushed.
 | Change a 3D model | FLUX 3 Klein and TRELLIS.2, Draft | 3 min |
 | Song with singing, 40 s | Qwen3.5 4B lyrics and ACE-Step 1.5, Draft | 73 s, change it 21 s |
 | Speech with tags, 7 s | Chatterbox Turbo | 3 s in the app; 22 s from cold |
+| Change 8 s of a 30 s song | ACE-Step 1.5, Draft | 36 s |
+| Change 3 s of a 10 s sound | Stable Audio 3, Draft | 4 s |
+| Change a 9 s clip, two parts | Wan 2.2 5B, Draft | 20 min, with a film render sharing the machine |
+| Edit only a painted area, 768 × 768 | FLUX 3 Klein | 2.5 min, with a film render sharing the machine |
+| Change a brought-in 3D model | FLUX 3 Klein and TRELLIS.2, Draft | 2.5 min |
 | Upscale to 4096 × 4096 | Real-ESRGAN | 20 s |
 | Cut-out | BiRefNet v2 | 3 s |
 | Video, 2 s at 832 × 480 | Wan 2.2 5B | 5 min, Draft 2 min |
@@ -68,6 +85,8 @@ The first start of an engine after installing it adds up to two minutes. Heat an
 The most graphics memory used was 7.9 GB, by TRELLIS.2 at full detail.
 
 ## Log
+
+- **16 December 2026:** null 0.3.0. Paint where a picture should change. Change one part of a song or sound. Long clips change in parts and keep their sound. Chatterbox speaks in the voice of a recording you may use. Kokoro has 49 voices in eight languages, each downloaded when chosen. 3D models made elsewhere can be changed. Pipelines take a model and settings per step, and start by themselves from a folder, every day or every hour. The bar says "Loading the model" until the first step.
 
 - **15 December 2026:** null 0.2.0. Every type can change what exists and keep the rest. Choose any model and its real settings, with downloads in the same menu. Songs sing. Chatterbox speaks with [laugh] and [sigh]. Ten built-in pipelines that can start from the prompt box. Qwen knows which model does what. The weaving keeps going when the window's 3D surface is lost, and update checks retry soon after a failed one.
 

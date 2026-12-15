@@ -1,5 +1,5 @@
 # null: Product & Technical Specification
-### v0.6, 15 December 2026
+### v0.7, 15 December 2026
 
 > **Status:** specification only. No application code exists and no model has been benchmarked on this laptop yet.
 > Model sizes and licence names were read from Hugging Face on the date above. Anything marked **[bench]** is an expectation that must be measured on this machine before it becomes a default.
@@ -222,16 +222,20 @@ Every type has a way to change a result, made here or brought in, that keeps eve
 
 | Type | How it is changed | What keeps the rest |
 |---|---|---|
-| Picture | FLUX 3 Klein edits it from the words | After the edit, null compares the two pictures, widens the changed area a little with a soft edge, and puts every other pixel back from the original. A change of most of the picture ("make it night") is left as the model made it. Can be turned off ("Keep everything else") |
-| Video | Wan 2.2 5B redraws the clip from the clip | "How much to change": low keeps motion and layout, high follows the words more |
-| Music, song or sound | The model that made it (ACE-Step or Stable Audio 3) redraws it from the recording | The same "how much to change", length and words |
-| Speech | The voice that spoke it, sentence by sentence | Only sentences whose words changed are spoken again; the others are copied from the old recording |
-| 3D model | The picture it was made from is edited with FLUX 3 Klein, then rebuilt by TRELLIS.2 | The same seed, triangle count and texture size as before |
+| Picture | FLUX 3 Klein edits it from the words | You may paint where to change; then only that area is taken from the edit, with a soft edge, and every other pixel is the original's. Without painting, null compares the two pictures, widens the changed area a little and puts every other pixel back. Inside the area, the small colour shift editing models add to the whole picture is measured on the pixels that hardly changed and taken away, so no seam shows. A change of most of the picture ("make it night") is left as the model made it. Can be turned off ("Keep everything else") |
+| Video | Wan 2.2 5B redraws the clip from the clip, at 24 frames a second | "How much to change": low keeps motion and layout, high follows the words more. Clips over 5 seconds, up to a minute, are changed 5 seconds at a time and joined; the original sound is put back |
+| Music, song or sound | The model that made it (ACE-Step or Stable Audio 3) redraws it from the recording, or only a part of it | The same "how much to change", length and words. For a part ("from 0:10 to 0:18"), the model redraws only that part, and null then takes everything outside it from the original, sample for sample, with a short blend at each edge, and saves it losslessly (FLAC) |
+| Speech | The voice that spoke it, sentence by sentence | Only sentences whose words changed are spoken again; the others are copied from the old recording. A voice taken from a recording stays that voice |
+| 3D model | The picture it was made from is edited with FLUX 3 Klein, then rebuilt by TRELLIS.2. A model brought in from elsewhere has no such picture, so the window first takes an evenly lit view of it | The same seed, triangle count and texture size as before. The changed picture is kept, so the next change builds on it |
 | Text | Qwen3.5 4B | It is told to keep every other word, line break and mark |
 
 ### 4.0.1 Choosing a model and its settings
 
 Auto picks the best model that is ready. In the composer, **Model** lists every model null runs, grouped by type, each with one line on what it is good at, whether it is on this PC, its size and a download button. Choosing one by hand sets the type switch to **Other**. **Settings** shows the settings that model really has and nothing else: for example a Qwen3-TTS speaker, language and a line on how to speak; Kokoro's voice and speed; Chatterbox's liveliness; ACE-Step's length, tempo, key, language and steps; Wan's frames, size and steps; every model's seed. The list is `registry/capabilities.json`, made by `tools/registry/capabilities.py`, and the core refuses any setting not listed for that model.
+
+Kokoro has 49 voices in eight languages (American and British English, Spanish, French, Hindi, Italian, Brazilian Portuguese, Chinese). Five come with it; each other voice is its own half-megabyte download, made when it is first chosen. Japanese is not offered: its text reader has no ready-made build for Windows on ARM.
+
+Chatterbox Turbo can speak in the voice of a recording from the library: at least 6 seconds of one person, and only after the person ticks "I may use this voice". The result is labelled "voice from a recording", and all spoken results "made voice".
 
 Chatterbox Turbo understands tags in the text: sounds ([laugh] [chuckle] [sigh] [gasp] [groan] [cough] [sniff] [clear throat] [shush] [crying]) happen where they are written; moods ([happy] [angry] [sarcastic] [surprised] [fear] [whispering] [dramatic] [narration] [advertisement]) change how the words after them are said. The composer shows them as buttons that insert the tag at the cursor.
 
@@ -285,7 +289,7 @@ This is what makes the lab more than a list of models. A pipeline is a saved cha
 
 Rerunning step 4 reuses the stored results of steps 1 to 3.
 
-**Built so far.** Each step has its own words: `{prompt}` is what the run started with and `{text}` is the newest text an earlier step wrote, so a written step (an answer or a transcript) can feed speech or a picture. A pipeline can start from a library file of one kind instead of words. Built in: Idea to 3D asset, Product shot, Picture to smooth clip, Narrated scene, Song with cover art, Podcast intro, Bring my picture to life, My picture to 3D, Recording to notes, Read it in another voice. They start from the Pipelines screen, from the task menu under the prompt box, from the command palette (Ctrl+K), or from an agent with `run_pipeline`. New built-ins reach existing libraries on update; pipelines the person changed are left alone.
+**Built so far.** Each step can have its own model and that model's settings, or take the best that is ready. Each step has its own words: `{prompt}` is what the run started with and `{text}` is the newest text an earlier step wrote, so a written step (an answer or a transcript) can feed speech or a picture. A pipeline can start from a library file of one kind instead of words. Built in: Idea to 3D asset, Product shot, Picture to smooth clip, Narrated scene, Song with cover art, Podcast intro, Bring my picture to life, My picture to 3D, Recording to notes, Read it in another voice. They start from the Pipelines screen, from the task menu under the prompt box, from the command palette (Ctrl+K), from an agent with `run_pipeline`, or by themselves: when a file is put in a chosen folder (files already there are left alone), at a time each day, or every hour. A start that cannot work is saved switched off, with the reason. New built-ins reach existing libraries on update; pipelines the person changed are left alone.
 
 ### 5.2 Other additions
 

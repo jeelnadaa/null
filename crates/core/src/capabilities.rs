@@ -29,10 +29,13 @@ impl Engine {
 pub struct Param {
     pub id: String,
     pub label: String,
-    /// choice, number, text, toggle or seed
+    /// choice, number, text, toggle, seed, mask (a painted area) or recording (a sound from the library)
     pub kind: String,
+    /// for a choice: value, label, does, and `needs`, a model to download first when it is chosen
     #[serde(default)]
     pub options: Vec<Value>,
+    #[serde(default)]
+    pub default: Value,
     #[serde(default)]
     pub min: Option<f64>,
     #[serde(default)]
@@ -75,6 +78,18 @@ impl Way {
     }
     pub fn models(&self) -> impl Iterator<Item = &str> {
         std::iter::once(self.model.as_str()).chain(self.also.iter().map(String::as_str))
+    }
+    /// Models that the chosen settings need as well, such as a voice that is its own download.
+    pub fn chosen_models(&self, settings: &Params) -> Vec<String> {
+        self.params
+            .iter()
+            .filter(|p| p.kind == "choice")
+            .filter_map(|p| {
+                let v = settings.get(&p.id).unwrap_or(&p.default);
+                let v = v.as_str().map(String::from).unwrap_or_else(|| v.to_string());
+                p.options.iter().find(|o| o["value"] == json!(v))?["needs"].as_str().map(String::from)
+            })
+            .collect()
     }
 }
 
@@ -230,6 +245,12 @@ fn take(param: &Param, v: &Value) -> Result<Value, String> {
         }
         "seed" => v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()).map(|n| json!(n)).ok_or_else(|| "The seed must be a whole number.".into()),
         "toggle" => v.as_bool().map(|b| json!(b)).ok_or_else(|| format!("{} is on or off.", param.label)),
+        // the id of a painted area or of a library file; the job checks that it exists
+        "mask" | "recording" => v
+            .as_str()
+            .filter(|s| !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+            .map(|s| json!(s))
+            .ok_or_else(|| format!("{} is not a file null knows.", param.label)),
         _ => Ok(json!(v.as_str().unwrap_or_default().chars().take(4000).collect::<String>())),
     }
 }
@@ -295,7 +316,13 @@ mod tests {
                             assert!(f.params.contains_key(k), "{} has no setting {k}", f.id);
                         }
                         for p in &w.params {
-                            assert!(f.params.contains_key(&p.id) || ["shape", "size", "keep"].contains(&p.id.as_str()), "{} cannot take {}", f.id, p.id);
+                            // the core itself uses these: the painted area after the edit, and the part of a recording in its own workflow
+                            if p.id == "start" || p.id == "end" {
+                                let part = WORKFLOWS.get(&format!("{}.part", f.id)).unwrap_or_else(|| panic!("{} has no .part workflow", f.id));
+                                assert!(part.params.contains_key(&p.id), "{} cannot take {}", part.id, p.id);
+                                continue;
+                            }
+                            assert!(f.params.contains_key(&p.id) || ["shape", "size", "keep", "mask"].contains(&p.id.as_str()), "{} cannot take {}", f.id, p.id);
                         }
                     }
                     check(&settle(c, w, q, "a chair", 1, &Params::new()).unwrap()).unwrap();

@@ -102,13 +102,13 @@ klein3("image.edit@flux-3-klein", True); klein3("image.generate@flux-3-klein", F
 def from_file(id): return json.loads((out / f"{id}.json").read_text(encoding="utf-8"))
 
 # video: the clip is the starting point, and "change" says how far the model may move away from it
-wf("video.revise@wan-2.2-5b", "wan-2.2-5b", {"prompt": "", "negative": NEG, "seed": 1, "video": "", "width": 832, "height": 480, "frames": 49, "steps": 20, "change": 0.45, "fps": 24},
+wf("video.revise@wan-2.2-5b", "wan-2.2-5b", {"prompt": "", "negative": NEG, "seed": 1, "video": "", "width": 832, "height": 480, "frames": 49, "steps": 20, "change": 0.45, "fps": 24, "start": 0},
    [S("load", "Loading into memory", None, "clip", "text", "neg", "vae", "unet"), S("read", "Reading the clip", None, "video", "parts", "fit", "some", "known"), S("generate", "Weaving frames", "steps", "sample"), S("decode", "Turning it into frames", None, "decode"), S("save", "Encoding the video", None, "join", "save")], {"node": "save", "kind": "video"}, {
     "clip": n("CLIPLoader", clip_name="umt5_xxl_int8_convrot.safetensors", type="wan", device="default"), "text": n("CLIPTextEncode", clip=["clip", 0], text="$prompt"), "neg": n("CLIPTextEncode", clip=["clip", 0], text="$negative"), "vae": n("VAELoader", vae_name="wan2.2_vae.safetensors"),
     "video": n("LoadVideo", file="$video"), "parts": n("GetVideoComponents", video=["video", 0]), "fit": n("ImageScale", image=["parts", 0], upscale_method="lanczos", width="$width", height="$height", crop="center"),
-    "some": n("ImageFromBatch", image=["fit", 0], batch_index=0, length="$frames"), "known": n("VAEEncode", pixels=["some", 0], vae=["vae", 0]), "unet": n("UnetLoaderGGUF", unet_name="Wan2.2-TI2V-5B-Q8_0.gguf"), "shift": n("ModelSamplingSD3", model=["unet", 0], shift=8),
+    "some": n("ImageFromBatch", image=["fit", 0], batch_index="$start", length="$frames"), "known": n("VAEEncode", pixels=["some", 0], vae=["vae", 0]), "unet": n("UnetLoaderGGUF", unet_name="Wan2.2-TI2V-5B-Q8_0.gguf"), "shift": n("ModelSamplingSD3", model=["unet", 0], shift=8),
     "sample": n("KSampler", model=["shift", 0], positive=["text", 0], negative=["neg", 0], latent_image=["known", 0], seed="$seed", steps="$steps", cfg=5, sampler_name="uni_pc", scheduler="simple", denoise="$change"),
-    "decode": n("VAEDecodeTiled", samples=["sample", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=32, temporal_overlap=8), "join": n("CreateVideo", images=["decode", 0], audio=["parts", 1], fps="$fps"), "save": n("SaveVideo", video=["join", 0], filename_prefix="$job", format="mp4", codec="h264")})
+    "decode": n("VAEDecodeTiled", samples=["sample", 0], vae=["vae", 0], tile_size=256, overlap=64, temporal_size=32, temporal_overlap=8), "join": n("CreateVideo", images=["decode", 0], fps="$fps"), "save": n("SaveVideo", video=["join", 0], filename_prefix="$job", format="mp4", codec="h264")})
 
 # music: the recording is encoded and partly redrawn, so melody and timing stay
 music = from_file("audio.music@ace-step-1.5")
@@ -122,6 +122,14 @@ g = dict(effects["graph"]); g["audio"] = n("LoadAudio", audio="$audio"); g["know
 g["sample"] = {**g["sample"], "inputs": {**g["sample"]["inputs"], "latent_image": ["known", 0], "denoise": "$change"}}; g.pop("latent")
 wf("audio.revise@stable-audio-3-sfx", "stable-audio-3-sfx", {"prompt": "", "seed": 1, "steps": 8, "audio": "", "change": 0.4},
    [S("load", "Loading into memory", None, "ckpt", "clip", "text", "neg", "audio", "known"), S("generate", "Shaping the sound", "steps", "sample"), S("decode", "Finishing", None, "decode"), S("save", "Saving", None, "save")], effects["output"], g)
+
+def part_of(id):
+    w = from_file(id); g = dict(w["graph"])
+    g["part"] = n("NullAudioPart", samples=["known", 0], start="$start", end="$end", seconds="$seconds", fade=0.4)
+    g["sample"] = {**g["sample"], "inputs": {**g["sample"]["inputs"], "latent_image": ["part", 0]}}
+    stages = [{**s, "nodes": s["nodes"] + ["part"]} if s["id"] == "load" else s for s in w["stages"]]
+    wf(f"{id}.part", w["model"], {**w["params"], "start": 0, "end": 0, "seconds": 10}, stages, w["output"], g)
+part_of("audio.revise@ace-step-1.5"); part_of("audio.revise@stable-audio-3-sfx")
 
 # 3D: change the picture the model was made from, then build it again the same way
 edit, model = from_file("image.edit@flux-3-klein"), from_file("3d.create@trellis-2")

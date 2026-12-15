@@ -2,14 +2,16 @@ import data from '../../../../registry/capabilities.json';
 import registry from '../../../../registry/models.json';
 import type { Kind, Licence, Phase, Quality } from './types';
 
-export interface Model { id: string; name: string; variant: string; type: Kind; tier: 'start' | 'default' | 'optional'; fit: string; licence: Licence; licenceName: string; does: string; note?: string; size: number; files: string[]; source: string; gated?: string }
+export interface Model { id: string; name: string; variant: string; type: Kind; tier: 'start' | 'default' | 'optional'; fit: string; licence: Licence; licenceName: string; does: string; note?: string; size: number; files: string[]; source: string; gated?: string; /** a part of another model, such as one voice, downloaded when chosen */ hidden?: boolean }
 export const MODELS = registry.models as unknown as Model[];
 export const FILE_SIZES = registry.files as unknown as Record<string, { size: number }>;
 export const modelById = (id: string) => MODELS.find((m) => m.id === id);
 
 /** One setting of one model, exactly as the core accepts it. */
 export type Param =
-  | { id: string; label: string; kind: 'choice'; options: { value: string; label: string; does: string }[]; default: string; help?: string }
+  | { id: string; label: string; kind: 'choice'; options: { value: string; label: string; does: string; /** a model to download when this is chosen */ needs?: string; /** a heading in long lists */ group?: string }[]; default: string; help?: string }
+  | { id: string; label: string; kind: 'mask'; help?: string }
+  | { id: string; label: string; kind: 'recording'; help?: string }
   | { id: string; label: string; kind: 'number'; min: number; max: number; step: number; default: number; unit?: string; help?: string }
   | { id: string; label: string; kind: 'text'; lines?: number; help?: string; placeholder?: string }
   | { id: string; label: string; kind: 'toggle'; default: boolean; help?: string }
@@ -30,8 +32,8 @@ export const engineOf = (model: string) => RUNS_IT.get(model);
 /** Every task a model does, and what it is best at in each. */
 export const usesOf = (model: string) => CAPABILITIES.flatMap((c) => c.ways.filter((w) => w.model === model).map((w) => ({ cap: c, way: w })));
 export const wayOf = (cap: string, model: string) => capability(cap)?.ways.find((w) => w.model === model);
-/** All the models a way needs: its own and any helpers. */
-export const modelsOf = (w: Way) => [w.model, ...(w.also ?? [])];
+/** All the models a way needs: its own, any helpers, and any that a chosen setting adds, such as a voice. */
+export const modelsOf = (w: Way, values: Record<string, unknown> = {}) => [w.model, ...(w.also ?? []), ...w.params.flatMap((p) => (p.kind === 'choice' ? [p.options.find((o) => o.value === String(values[p.id] ?? p.default))?.needs].filter((x): x is string => Boolean(x)) : []))];
 
 /** The model a job would get: in Draft the quick one if it is ready, otherwise the best that is ready. */
 export function choose(c: Capability, quality: Quality, ready: Set<string>, commercial: boolean): Way | undefined {

@@ -5,8 +5,11 @@ import { learned, preview, projectName, useLab } from '../engine/store';
 import type { Asset, Job, Kind, Message, Quality, Thread } from '../engine/types';
 import { Loom } from '../loom/Loom';
 import { ModelView } from '../loom/ModelView';
-import { ago, Bar, bytes, Button, Dialog, Dropdown, Icon, IconButton, JobBar, jobLine, KIND_ICON, left, LICENCE, Menu, Seg, Slider, span, Switch, Tag, type IconName } from '../ui/kit';
+import { ago, Bar, bytes, Button, Dialog, Dropdown, Icon, IconButton, JobBar, jobLine, KIND_ICON, left, LICENCE, Menu, Seg, span, Tag, type IconName } from '../ui/kit';
 import { useUi } from '../ui/nav';
+import { Settings } from '../ui/settings';
+import { snapshot } from '../loom/snapshot';
+import { call } from '../engine/link';
 import { Clip, PlayButton, usePlayer, Wave, Words } from '../ui/media';
 import { saveCopy } from '../ui/files';
 import { Cloth, WovenText } from '../weave/Cloth';
@@ -96,9 +99,16 @@ const SHORT: Record<string, [string, IconName]> = { 'image.edit': ['Edit', 'edit
 const ASKS = ['image.edit', 'video.animate', 'video.revise', 'audio.revise', '3d.revise'];
 /** Speech is changed by editing its words, so they go in the box. */
 const spoken = (a: Asset) => a.kind === 'audio' && ['audio.speak', 'audio.revise'].includes(String(a.recipe?.capability)) && ['kokoro', 'qwen3-tts-custom', 'chatterbox-turbo'].includes(String(a.recipe?.model));
+/** A 3D model brought in has no picture it was made from, so the window takes one before it is changed. */
+export async function viewFor(asset: Asset): Promise<boolean> {
+  const lab = useLab.getState(), from = lab.assets.find((a) => a.id === asset.from);
+  if (asset.kind !== '3d' || from?.kind === 'image' || lab.assets.some((a) => a.from === asset.id && a.tags.includes('view'))) return true;
+  lab.toast({ title: 'Taking a picture of the model', body: 'It was made elsewhere, so null changes it through a picture of it. This takes a few seconds.', kind: '3d' });
+  try { await call('POST', `assets/${asset.id}/view`, await snapshot(asset.src)); return true; } catch (e) { lab.toast({ title: 'No picture of the model', body: (e as Error).message, tone: 'bad' }); return false; }
+}
 export function Actions({ asset, after }: { asset: Asset; after?: () => void }) {
   const lab = useLab(), go = useUi((u) => u.go);
-  return <>{actionsFor(asset).map((c) => { const x = capability(c)!, w = choose(x, 'quality', lab.ready, false), [name, icon] = SHORT[c] ?? [x.label, KIND_ICON[x.kind]]; return <button type="button" key={c} className={`chip k-${x.kind}`} onClick={() => { if (useUi.getState().screen !== 'chat') go('chat'); after?.(); if (ASKS.includes(c) || !w || !lab.ready.has(w.model)) { lab.attach(asset.id); useUi.getState().set({ compose: { capability: c, ...(c === 'audio.revise' && spoken(asset) ? { text: asset.prompt } : {}) } }); } else void lab.send('', { quality: 'quality', capability: c, source: asset.id }); }}><Icon name={icon} />{name}</button>; })}</>;
+  return <>{actionsFor(asset).map((c) => { const x = capability(c)!, w = choose(x, 'quality', lab.ready, false), [name, icon] = SHORT[c] ?? [x.label, KIND_ICON[x.kind]]; return <button type="button" key={c} className={`chip k-${x.kind}`} onClick={async () => { if (c === '3d.revise' && !(await viewFor(asset))) return; if (useUi.getState().screen !== 'chat') go('chat'); after?.(); if (ASKS.includes(c) || !w || !lab.ready.has(w.model)) { lab.attach(asset.id); useUi.getState().set({ compose: { capability: c, ...(c === 'audio.revise' && spoken(asset) ? { text: asset.prompt } : {}) } }); } else void lab.send('', { quality: 'quality', capability: c, source: asset.id }); }}><Icon name={icon} />{name}</button>; })}</>;
 }
 
 /** A finished piece, with its selvedge: the edge of the cloth, where mills note what it is. */
@@ -137,7 +147,7 @@ function Composer() {
     return cap ? { capability: cap, sure: true } : route(text, forced, att?.kind);
   }, [text, forced, cap, att?.kind, picked]);
   const c = capability(plan.capability)!, way = picked ? wayOf(c.id, picked) : choose(c, quality, lab.ready, project?.commercial ?? false), m = way && modelById(way.model);
-  const eng = lab.engines.find((e) => e.id === way?.engine), missing = way ? modelsOf(way).filter((x) => !lab.ready.has(x)) : [], old = Boolean(way?.engineVersion && eng?.state === 'old'), set = !eng || ((eng.state === 'ready' || eng.state === 'old') && !old), need = c.needs && c.needs !== 'text' && att?.kind !== c.needs ? c.needs : null;
+  const eng = lab.engines.find((e) => e.id === way?.engine), missing = way ? modelsOf(way, (values[way.model] ?? {}) as Record<string, unknown>).filter((x) => !lab.ready.has(x)) : [], old = Boolean(way?.engineVersion && eng?.state === 'old'), set = !eng || ((eng.state === 'ready' || eng.state === 'old') && !old), need = c.needs && c.needs !== 'text' && att?.kind !== c.needs ? c.needs : null;
   const mine = (way && values[way.model]) ?? {}, setting = (k: string, v: unknown) => way && setValues((s) => ({ ...s, [way.model]: { ...s[way.model], [k]: v } }));
   const pipe = lab.pipelines.find((x) => x.id === pipeId), pipeMissing = pipe ? [...new Set(pipe.steps.flatMap((s) => { const k = capability(s.cap), w = k && choose(k, quality, lab.ready, project?.commercial ?? false); return w ? modelsOf(w) : []; }).filter((x) => !lab.ready.has(x)))] : [], pipeNeed = pipe?.from && att?.kind !== pipe.from ? pipe.from : null;
   useEffect(() => { const c = ui.compose; if (!c) return; if (c.pipeline) { setPipe(c.pipeline); setPicked(null); } if (c.capability) { setPipe(null); setCap(c.capability); setForced(capability(c.capability)!.kind); setPicked(null); } if (c.text !== undefined) { setText(c.text); if (!c.capability) { setCap(null); setForced('auto'); } } if (c.params) setValues((s) => ({ ...s, ...c.params })); ui.set({ compose: null }); box.current?.focus(); }, [ui.compose]);
@@ -145,6 +155,7 @@ function Composer() {
   const send = async () => {
     if (pipe) { if (pipeNeed || pipeMissing.length || busy || (!text.trim() && !pipe.from)) return; setBusy(true); const ok = await lab.runPipeline(pipe.id, text.trim(), att?.id); setBusy(false); if (ok) { setText(''); lab.attach(null); lab.toast({ title: `${pipe.name} started`, body: `${pipe.steps.length} steps. Each starts when the one before ends.` }); } return; }
     if (!ready) return; setBusy(true);
+    if (c.id === '3d.revise' && att && !(await viewFor(att))) { setBusy(false); return; }
     const params = Object.fromEntries(Object.entries(mine).filter(([, v]) => v !== '' && v !== undefined && v !== null));
     const sent = await lab.send(text.trim(), { quality, capability: c.id, fetch: missing.length > 0 || !set, params, model: picked ?? undefined });
     setBusy(false); if (sent) { setText(''); setCap(null); if (!picked) setForced('auto'); }
@@ -167,7 +178,7 @@ function Composer() {
       <ModelPick value={picked} way={way} cap={c} onChange={(id) => { setPicked(id); if (id) setCap(null); }} />
       {!m ? <span className="bad">No model for this allows commercial use, and {projectName(lab.project)} is commercial</span> : need ? <span className="soft">Choose {need === 'image' ? 'a picture' : need === 'audio' ? 'a recording' : need === 'video' ? 'a video' : 'a 3D model'} first: drop one here, or open the library</span> : size ? <span>Downloads {bytes(size)} first, then starts</span> : <span className="mono soft">about {span(time)}</span>}{!plan.sure && text && <span className="soft">Not sure? Pick a type above.</span>}
       {way && way.params.length > 0 && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide settings' : `Settings (${way.params.length})`}</button>}</p>}
-    {!pipe && open && way && <Settings way={way} values={mine} onChange={setting} onReset={() => setValues((s) => ({ ...s, [way.model]: {} }))} />}
+    {!pipe && open && way && <Settings way={way} values={mine} source={att} onChange={setting} onReset={() => setValues((s) => ({ ...s, [way.model]: {} }))} />}
   </form>;
 }
 
@@ -178,21 +189,6 @@ function ModelPick({ value, way, cap, onChange }: { value: string | null; way?: 
   const auto = { value: '', label: 'Choose for me', does: way ? `Now: ${modelById(way.model)?.name}. null picks the best model that is ready for ${cap.label.toLowerCase()}.` : 'null picks the best model that is ready.' };
   const choices = [auto, ...KINDS.flatMap((k) => runs.filter((x) => x.type === k).map((x) => ({ value: x.id, label: `${x.name} ${x.variant}`.trim(), does: x.does || usesOf(x.id).map((u) => u.way.does)[0], group: KIND_LABEL[k], kind: k, side: state(x.id) })))];
   return <Dropdown small wide label="Model" value={value ?? ''} choices={choices} onChange={(v) => onChange(v || null)} shown={<span className="clip">{value ? 'Model: ' : ''}{way ? `${modelById(way.model)?.name ?? way.model}` : 'Model'}</span>} />;
-}
-
-/** The settings the chosen model really has, and nothing else. */
-function Settings({ way, values, onChange, onReset }: { way: Way; values: Record<string, unknown>; onChange: (k: string, v: unknown) => void; onReset: () => void }) {
-  const m = modelById(way.model);
-  return <fieldset className="settings"><legend className="row spread"><span>{m?.name} settings</span><button type="button" className="link-btn" onClick={onReset}>Reset</button></legend>
-    <p className="soft">{way.does}</p>
-    <div className="settings-grid">{way.params.map((x) => {
-      const v = values[x.id], help = x.help && <span className="soft help">{x.help}</span>;
-      if (x.kind === 'choice') return <div key={x.id}><label>{x.label}</label><Dropdown label={x.label} value={String(v ?? x.default)} onChange={(y) => onChange(x.id, y)} choices={x.options.map((o) => ({ value: o.value, label: o.label, does: o.does }))} />{help}</div>;
-      if (x.kind === 'number') return <div key={x.id}><Slider label={x.label} value={Number(v ?? x.default)} min={x.min} max={x.max} step={x.step} unit={x.unit ?? ''} onChange={(y) => onChange(x.id, y)} />{help}</div>;
-      if (x.kind === 'toggle') return <div key={x.id}><Switch label={x.label} hint={x.help} checked={Boolean(v ?? x.default)} onChange={(y) => onChange(x.id, y)} /></div>;
-      if (x.kind === 'seed') return <div key={x.id}><label htmlFor={`s-${x.id}`}>{x.label}</label><input id={`s-${x.id}`} className="input mono" inputMode="numeric" placeholder="New each time" value={String(v ?? '')} onChange={(e) => onChange(x.id, e.target.value.replace(/\D/g, ''))} />{help}</div>;
-      return <div key={x.id} className="wide"><label htmlFor={`s-${x.id}`}>{x.label}</label><textarea id={`s-${x.id}`} className="input" rows={x.lines ?? 2} placeholder={x.placeholder} value={String(v ?? '')} onChange={(e) => onChange(x.id, e.target.value)} />{help}</div>;
-    })}</div></fieldset>;
 }
 
 /** The sounds and moods Chatterbox understands, to put in the text where they should happen. */

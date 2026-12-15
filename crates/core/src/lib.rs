@@ -12,6 +12,7 @@ pub mod gpu;
 pub mod instance;
 pub mod jobs;
 pub mod mcp;
+pub mod media;
 pub mod paths;
 pub mod pipelines;
 pub mod registry;
@@ -155,6 +156,7 @@ impl Core {
         });
         tokio::spawn(self.clone().work());
         tokio::spawn(self.clone().watch_card());
+        tokio::spawn(self.clone().watch_triggers());
         let core = self.clone();
         tokio::spawn(async move {
             let all = gpu::all().await;

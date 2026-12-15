@@ -27,6 +27,54 @@ const QWEN_TTS = ['config.json', 'generation_config.json', 'merges.txt', 'model.
 //       default = the app's chosen model for a capability
 //       optional = fallback, challenger or specialist
 // licence: open | conditional | region | noncommercial
+// written from tools/registry/capabilities.py's KOKORO_VOICES
+const VOICES = [
+  ["af_alloy", "Alloy", "Woman, American English"],
+  ["af_aoede", "Aoede", "Woman, American English"],
+  ["af_bella", "Bella", "Woman, American English, lively, one of the clearest"],
+  ["af_jessica", "Jessica", "Woman, American English"],
+  ["af_kore", "Kore", "Woman, American English"],
+  ["af_nicole", "Nicole", "Woman, American English, soft, close to the microphone"],
+  ["af_nova", "Nova", "Woman, American English"],
+  ["af_river", "River", "Woman, American English"],
+  ["af_sarah", "Sarah", "Woman, American English"],
+  ["af_sky", "Sky", "Woman, American English"],
+  ["am_adam", "Adam", "Man, American English"],
+  ["am_echo", "Echo", "Man, American English"],
+  ["am_eric", "Eric", "Man, American English"],
+  ["am_fenrir", "Fenrir", "Man, American English"],
+  ["am_liam", "Liam", "Man, American English"],
+  ["am_onyx", "Onyx", "Man, American English"],
+  ["am_puck", "Puck", "Man, American English"],
+  ["am_santa", "Santa", "Man, American English, jolly"],
+  ["bf_alice", "Alice", "Woman, British English"],
+  ["bf_isabella", "Isabella", "Woman, British English"],
+  ["bf_lily", "Lily", "Woman, British English"],
+  ["bm_daniel", "Daniel", "Man, British English"],
+  ["bm_fable", "Fable", "Man, British English"],
+  ["bm_george", "George", "Man, British English"],
+  ["bm_lewis", "Lewis", "Man, British English"],
+  ["ef_dora", "Dora", "Woman, Spanish"],
+  ["em_alex", "Alex", "Man, Spanish"],
+  ["em_santa", "Santa", "Man, Spanish, jolly"],
+  ["ff_siwis", "Siwis", "Woman, French"],
+  ["hf_beta", "Beta", "Woman, Hindi"],
+  ["hm_psi", "Psi", "Man, Hindi"],
+  ["if_sara", "Sara", "Woman, Italian"],
+  ["im_nicola", "Nicola", "Man, Italian"],
+  ["pf_dora", "Dora", "Woman, Brazilian Portuguese"],
+  ["pm_alex", "Alex", "Man, Brazilian Portuguese"],
+  ["pm_santa", "Santa", "Man, Brazilian Portuguese, jolly"],
+  ["zf_xiaobei", "Xiao Bei", "Woman, Chinese"],
+  ["zf_xiaoni", "Xiao Ni", "Woman, Chinese"],
+  ["zf_xiaoxiao", "Xiao Xiao", "Woman, Chinese"],
+  ["zf_xiaoyi", "Xiao Yi", "Woman, Chinese"],
+  ["zm_yunjian", "Yun Jian", "Man, Chinese"],
+  ["zm_yunxi", "Yun Xi", "Man, Chinese"],
+  ["zm_yunxia", "Yun Xia", "Man, Chinese"],
+  ["zm_yunyang", "Yun Yang", "Man, Chinese"],
+];
+
 export default [
   // ---------------------------------------------------------------- image
   { id: 'z-image-turbo', name: 'Z-Image Turbo', variant: 'INT8', type: 'image', tier: 'start', fit: 'B', licence: 'open', licenceName: 'Apache 2.0',
@@ -129,6 +177,9 @@ export default [
       'special_tokens_map.json', 't3_turbo_v1.safetensors', 't3_turbo_v1.yaml', 'tokenizer_config.json', 've.safetensors', 'vocab.json') },
   { id: 'kokoro', name: 'Kokoro', variant: '82M', type: 'audio', tier: 'default', fit: 'A', licence: 'open', licenceName: 'Apache 2.0',
     does: 'Instant speech for previews', files: hf('hexgrad/Kokoro-82M', 'config.json', 'kokoro-v1_0.pth', 'voices/af_heart.pt', 'voices/am_michael.pt', 'voices/bf_emma.pt', 'voices/hf_alpha.pt', 'voices/hm_omega.pt') },
+  // Kokoro's other voices: each is its own small download, chosen in the voice setting. Hidden from the model list.
+  ...VOICES.map(([v, label, does]) => ({ id: `kokoro-voice-${v}`, name: 'Kokoro voice', variant: label, type: 'audio', tier: 'optional', fit: 'A', licence: 'open', licenceName: 'Apache 2.0',
+    does: `${does}. A voice for Kokoro.`, hidden: true, files: hf('hexgrad/Kokoro-82M', `voices/${v}.pt`) })),
   { id: 'nemotron-streaming', name: 'Nemotron 3.5 ASR Streaming', variant: '0.6B Q8', type: 'audio', tier: 'start', fit: 'A', licence: 'open', licenceName: 'OpenMDW 1.1',
     does: 'Live dictation, English and Hindi included', files: [
       ...hf('handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf', 'nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf'),

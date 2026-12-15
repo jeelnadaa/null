@@ -53,7 +53,7 @@ impl From<Refusal> for Oops {
     fn from(r: Refusal) -> Self {
         let text = r.to_string();
         match r {
-            Refusal::Missing { model, bytes, engine, engine_bytes } => Oops(
+            Refusal::Missing { model, bytes, engine, engine_bytes, .. } => Oops(
                 StatusCode::CONFLICT,
                 json!({"error": text, "code": "model_required", "model": model.id, "name": model.name, "bytes": bytes, "engine": engine.map(Engine::id), "engineBytes": engine_bytes}),
             ),
@@ -85,6 +85,8 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/v1/threads/{id}/messages", get(messages))
         .route("/v1/assets/{id}", put(change_asset))
         .route("/v1/assets/{id}/restore", post(restore))
+        .route("/v1/assets/{id}/view", post(model_view))
+        .route("/v1/masks", post(new_mask))
         .route("/v1/assets/{id}/export", post(export))
         .route("/v1/bin", get(bin).delete(empty_bin))
         .route("/v1/models/{id}/{action}", post(model))
@@ -437,6 +439,42 @@ async fn upload(State(c): App, who: Who, mut form: Multipart) -> Done {
     }
     Ok(Json(json!({"assets": made})))
 }
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// A painted area for an edit, as a PNG: white is where to change. Kept two days.
+async fn new_mask(State(c): App, body: axum::body::Bytes) -> Done {
+    if !body.starts_with(PNG) || body.len() > 40_000_000 {
+        return Err(oops(StatusCode::BAD_REQUEST, "A painted area is a PNG picture."));
+    }
+    image::load_from_memory(&body).map_err(|_| oops(StatusCode::BAD_REQUEST, "The painted area could not be read."))?;
+    let dir = c.paths.work().join("masks");
+    std::fs::create_dir_all(&dir).map_err(anyhow::Error::from)?;
+    let old = std::time::SystemTime::now() - Duration::from_secs(2 * 86_400);
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if f.metadata().and_then(|m| m.modified()).is_ok_and(|m| m < old) {
+            let _ = std::fs::remove_file(f.path());
+        }
+    }
+    let id = util::id("m");
+    std::fs::write(c.mask_path(&id), &body).map_err(anyhow::Error::from)?;
+    Ok(Json(json!({"id": id})))
+}
+/// A picture of a 3D model that was brought in, taken by the window, so the model can be changed through it.
+async fn model_view(State(c): App, Path(id): Path<String>, body: axum::body::Bytes) -> Done {
+    let model = seen(&c, &None, &id)?;
+    if model.kind != "3d" {
+        return Err(oops(StatusCode::BAD_REQUEST, "Only a 3D model has views."));
+    }
+    if !body.starts_with(PNG) || body.len() > 40_000_000 {
+        return Err(oops(StatusCode::BAD_REQUEST, "A view is a PNG picture."));
+    }
+    let to = c.paths.work().join(format!("{}.png", util::id("view")));
+    std::fs::write(&to, &body).map_err(anyhow::Error::from)?;
+    let mut a = c.import_copy(to, &format!("{}, view.png", model.name), &model.project, None).await?;
+    (a.from, a.how, a.name) = (Some(model.id.clone()), Some("View of the model".into()), format!("{}, view", model.name));
+    a.tags.push("view".into());
+    c.save_asset(&a)?;
+    Ok(Json(json!(a)))
+}
 #[derive(Deserialize)]
 struct AssetChange {
     favourite: Option<bool>,
@@ -691,13 +729,22 @@ async fn use_tool(State(c): App, who: Who, Path(name): Path<String>, body: Optio
 async fn list_pipelines(State(c): App) -> Done {
     Ok(Json(json!({"pipelines": c.saved_pipelines()?, "runs": c.pipelines.all()})))
 }
-async fn save_pipeline(State(c): App, Json(p): Json<Pipeline>) -> Done {
+async fn save_pipeline(State(c): App, Json(mut p): Json<Pipeline>) -> Done {
     if p.id.trim().is_empty() || p.steps.len() > 12 {
         return Err(oops(StatusCode::BAD_REQUEST, "A pipeline has at most 12 steps."));
     }
+    // a start that cannot work is saved switched off, and the window is told why
+    let mut problem = None;
+    if let Some(t) = p.trigger.clone().filter(|t| t.on)
+        && let Err(e) = pipelines::check_trigger(&p, &t)
+    {
+        p.trigger = Some(pipelines::Trigger { on: false, ..t });
+        problem = Some(e.to_string());
+    }
     c.save_pipeline(&p)?;
     // an unfinished one may be saved; it just cannot run yet
-    Ok(Json(json!({"problem": pipelines::check(&p.steps, p.from.as_deref()).err().map(|e| e.to_string())})))
+    let problem = problem.or_else(|| pipelines::check(&p.steps, p.from.as_deref()).err().map(|e| e.to_string()));
+    Ok(Json(json!({"problem": problem, "pipeline": p})))
 }
 async fn drop_pipeline(State(c): App, Path(id): Path<String>) -> Done {
     c.db.delete("pipelines", &id)?;

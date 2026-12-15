@@ -333,6 +333,12 @@
      },
      "params": [
       {
+       "id": "mask",
+       "label": "Where to change",
+       "kind": "mask",
+       "help": "Paint over the part that should change. Everything you do not paint stays exactly as it was."
+      },
+      {
        "id": "keep",
        "label": "Keep everything else exactly",
        "kind": "toggle",
@@ -401,6 +407,12 @@
       }
      },
      "params": [
+      {
+       "id": "mask",
+       "label": "Where to change",
+       "kind": "mask",
+       "help": "Paint over the part that should change. Everything you do not paint stays exactly as it was."
+      },
       {
        "id": "keep",
        "label": "Keep everything else exactly",
@@ -809,7 +821,7 @@
     {
      "model": "wan-2.2-5b",
      "engine": "comfy",
-     "does": "Redraws the clip from itself. Low change keeps it close to the original.",
+     "does": "Redraws the clip from itself. Low change keeps it close to the original. Clips longer than 5 seconds, up to a minute, are changed 5 seconds at a time, and the sound is kept.",
      "workflow": "video.revise@wan-2.2-5b",
      "settings": {
       "draft": {
@@ -1129,6 +1141,19 @@
      "settings": {},
      "params": [
       {
+       "id": "sample",
+       "label": "Voice from a recording",
+       "kind": "recording",
+       "help": "Speaks in the voice of a recording from the library, at least 6 seconds of one person talking clearly."
+      },
+      {
+       "id": "consent",
+       "label": "I may use this voice",
+       "kind": "toggle",
+       "default": false,
+       "help": "It is my own voice, or its owner agreed. Needed for a voice from a recording."
+      },
+      {
        "id": "temperature",
        "label": "Liveliness",
        "kind": "number",
@@ -1167,7 +1192,7 @@
        "bar": "estimated"
       }
      ],
-     "engineVersion": "2"
+     "engineVersion": "3"
     },
     {
      "model": "kokoro",
@@ -1182,33 +1207,346 @@
        "kind": "choice",
        "options": [
         {
+         "value": "af_alloy",
+         "label": "Alloy",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_alloy",
+         "group": "American English"
+        },
+        {
+         "value": "af_aoede",
+         "label": "Aoede",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_aoede",
+         "group": "American English"
+        },
+        {
+         "value": "af_bella",
+         "label": "Bella",
+         "does": "Woman, American English, lively, one of the clearest",
+         "needs": "kokoro-voice-af_bella",
+         "group": "American English"
+        },
+        {
          "value": "af_heart",
          "label": "Heart",
-         "does": "Woman, American English, warm"
+         "does": "Woman, American English, warm, the clearest",
+         "group": "American English"
+        },
+        {
+         "value": "af_jessica",
+         "label": "Jessica",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_jessica",
+         "group": "American English"
+        },
+        {
+         "value": "af_kore",
+         "label": "Kore",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_kore",
+         "group": "American English"
+        },
+        {
+         "value": "af_nicole",
+         "label": "Nicole",
+         "does": "Woman, American English, soft, close to the microphone",
+         "needs": "kokoro-voice-af_nicole",
+         "group": "American English"
+        },
+        {
+         "value": "af_nova",
+         "label": "Nova",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_nova",
+         "group": "American English"
+        },
+        {
+         "value": "af_river",
+         "label": "River",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_river",
+         "group": "American English"
+        },
+        {
+         "value": "af_sarah",
+         "label": "Sarah",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_sarah",
+         "group": "American English"
+        },
+        {
+         "value": "af_sky",
+         "label": "Sky",
+         "does": "Woman, American English",
+         "needs": "kokoro-voice-af_sky",
+         "group": "American English"
+        },
+        {
+         "value": "am_adam",
+         "label": "Adam",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_adam",
+         "group": "American English"
+        },
+        {
+         "value": "am_echo",
+         "label": "Echo",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_echo",
+         "group": "American English"
+        },
+        {
+         "value": "am_eric",
+         "label": "Eric",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_eric",
+         "group": "American English"
+        },
+        {
+         "value": "am_fenrir",
+         "label": "Fenrir",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_fenrir",
+         "group": "American English"
+        },
+        {
+         "value": "am_liam",
+         "label": "Liam",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_liam",
+         "group": "American English"
         },
         {
          "value": "am_michael",
          "label": "Michael",
-         "does": "Man, American English"
+         "does": "Man, American English",
+         "group": "American English"
+        },
+        {
+         "value": "am_onyx",
+         "label": "Onyx",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_onyx",
+         "group": "American English"
+        },
+        {
+         "value": "am_puck",
+         "label": "Puck",
+         "does": "Man, American English",
+         "needs": "kokoro-voice-am_puck",
+         "group": "American English"
+        },
+        {
+         "value": "am_santa",
+         "label": "Santa",
+         "does": "Man, American English, jolly",
+         "needs": "kokoro-voice-am_santa",
+         "group": "American English"
+        },
+        {
+         "value": "bf_alice",
+         "label": "Alice",
+         "does": "Woman, British English",
+         "needs": "kokoro-voice-bf_alice",
+         "group": "British English"
         },
         {
          "value": "bf_emma",
          "label": "Emma",
-         "does": "Woman, British English"
+         "does": "Woman, British English, clear",
+         "group": "British English"
+        },
+        {
+         "value": "bf_isabella",
+         "label": "Isabella",
+         "does": "Woman, British English",
+         "needs": "kokoro-voice-bf_isabella",
+         "group": "British English"
+        },
+        {
+         "value": "bf_lily",
+         "label": "Lily",
+         "does": "Woman, British English",
+         "needs": "kokoro-voice-bf_lily",
+         "group": "British English"
+        },
+        {
+         "value": "bm_daniel",
+         "label": "Daniel",
+         "does": "Man, British English",
+         "needs": "kokoro-voice-bm_daniel",
+         "group": "British English"
+        },
+        {
+         "value": "bm_fable",
+         "label": "Fable",
+         "does": "Man, British English",
+         "needs": "kokoro-voice-bm_fable",
+         "group": "British English"
+        },
+        {
+         "value": "bm_george",
+         "label": "George",
+         "does": "Man, British English",
+         "needs": "kokoro-voice-bm_george",
+         "group": "British English"
+        },
+        {
+         "value": "bm_lewis",
+         "label": "Lewis",
+         "does": "Man, British English",
+         "needs": "kokoro-voice-bm_lewis",
+         "group": "British English"
+        },
+        {
+         "value": "ef_dora",
+         "label": "Dora",
+         "does": "Woman, Spanish",
+         "needs": "kokoro-voice-ef_dora",
+         "group": "Spanish"
+        },
+        {
+         "value": "em_alex",
+         "label": "Alex",
+         "does": "Man, Spanish",
+         "needs": "kokoro-voice-em_alex",
+         "group": "Spanish"
+        },
+        {
+         "value": "em_santa",
+         "label": "Santa",
+         "does": "Man, Spanish, jolly",
+         "needs": "kokoro-voice-em_santa",
+         "group": "Spanish"
+        },
+        {
+         "value": "ff_siwis",
+         "label": "Siwis",
+         "does": "Woman, French",
+         "needs": "kokoro-voice-ff_siwis",
+         "group": "French"
         },
         {
          "value": "hf_alpha",
          "label": "Alpha",
-         "does": "Woman, Hindi"
+         "does": "Woman, Hindi",
+         "group": "Hindi"
+        },
+        {
+         "value": "hf_beta",
+         "label": "Beta",
+         "does": "Woman, Hindi",
+         "needs": "kokoro-voice-hf_beta",
+         "group": "Hindi"
         },
         {
          "value": "hm_omega",
          "label": "Omega",
-         "does": "Man, Hindi"
+         "does": "Man, Hindi",
+         "group": "Hindi"
+        },
+        {
+         "value": "hm_psi",
+         "label": "Psi",
+         "does": "Man, Hindi",
+         "needs": "kokoro-voice-hm_psi",
+         "group": "Hindi"
+        },
+        {
+         "value": "if_sara",
+         "label": "Sara",
+         "does": "Woman, Italian",
+         "needs": "kokoro-voice-if_sara",
+         "group": "Italian"
+        },
+        {
+         "value": "im_nicola",
+         "label": "Nicola",
+         "does": "Man, Italian",
+         "needs": "kokoro-voice-im_nicola",
+         "group": "Italian"
+        },
+        {
+         "value": "pf_dora",
+         "label": "Dora",
+         "does": "Woman, Brazilian Portuguese",
+         "needs": "kokoro-voice-pf_dora",
+         "group": "Brazilian Portuguese"
+        },
+        {
+         "value": "pm_alex",
+         "label": "Alex",
+         "does": "Man, Brazilian Portuguese",
+         "needs": "kokoro-voice-pm_alex",
+         "group": "Brazilian Portuguese"
+        },
+        {
+         "value": "pm_santa",
+         "label": "Santa",
+         "does": "Man, Brazilian Portuguese, jolly",
+         "needs": "kokoro-voice-pm_santa",
+         "group": "Brazilian Portuguese"
+        },
+        {
+         "value": "zf_xiaobei",
+         "label": "Xiao Bei",
+         "does": "Woman, Chinese",
+         "needs": "kokoro-voice-zf_xiaobei",
+         "group": "Chinese"
+        },
+        {
+         "value": "zf_xiaoni",
+         "label": "Xiao Ni",
+         "does": "Woman, Chinese",
+         "needs": "kokoro-voice-zf_xiaoni",
+         "group": "Chinese"
+        },
+        {
+         "value": "zf_xiaoxiao",
+         "label": "Xiao Xiao",
+         "does": "Woman, Chinese",
+         "needs": "kokoro-voice-zf_xiaoxiao",
+         "group": "Chinese"
+        },
+        {
+         "value": "zf_xiaoyi",
+         "label": "Xiao Yi",
+         "does": "Woman, Chinese",
+         "needs": "kokoro-voice-zf_xiaoyi",
+         "group": "Chinese"
+        },
+        {
+         "value": "zm_yunjian",
+         "label": "Yun Jian",
+         "does": "Man, Chinese",
+         "needs": "kokoro-voice-zm_yunjian",
+         "group": "Chinese"
+        },
+        {
+         "value": "zm_yunxi",
+         "label": "Yun Xi",
+         "does": "Man, Chinese",
+         "needs": "kokoro-voice-zm_yunxi",
+         "group": "Chinese"
+        },
+        {
+         "value": "zm_yunxia",
+         "label": "Yun Xia",
+         "does": "Man, Chinese",
+         "needs": "kokoro-voice-zm_yunxia",
+         "group": "Chinese"
+        },
+        {
+         "value": "zm_yunyang",
+         "label": "Yun Yang",
+         "does": "Man, Chinese",
+         "needs": "kokoro-voice-zm_yunyang",
+         "group": "Chinese"
         }
        ],
        "default": "af_heart",
-       "help": ""
+       "help": "Five voices come with Kokoro. Each other voice is a small download of half a megabyte."
       },
       {
        "id": "speed",
@@ -1243,7 +1581,8 @@
        "bar": "estimated"
       }
      ],
-     "draft": true
+     "draft": true,
+     "engineVersion": "3"
     }
    ]
   },
@@ -1764,7 +2103,7 @@
    "kind": "audio",
    "label": "Change a sound",
    "hint": "Brighter, with more drums",
-   "does": "Changes a recording a little and keeps the rest. Speech made by null changes only the sentences you change.",
+   "does": "Changes a recording, or only one part of it, and keeps the rest. Speech made by null changes only the sentences you change.",
    "needs": "audio",
    "vramMb": 7000,
    "ways": [
@@ -1787,11 +2126,33 @@
        "help": "Low keeps the original and changes small details. High follows your words more and changes more."
       },
       {
+       "id": "start",
+       "label": "Change only from",
+       "kind": "number",
+       "min": 0,
+       "max": 600,
+       "step": 0.5,
+       "default": 0,
+       "unit": " s",
+       "help": "Leave both at 0 to change the whole recording."
+      },
+      {
+       "id": "end",
+       "label": "to",
+       "kind": "number",
+       "min": 0,
+       "max": 600,
+       "step": 0.5,
+       "default": 0,
+       "unit": " s",
+       "help": "Only this part is made again. The rest stays exactly as it was, with a short blend at each edge."
+      },
+      {
        "id": "lyrics",
        "label": "Words",
        "kind": "text",
        "lines": 4,
-       "help": "Keep or change the sung words.",
+       "help": "Keep or change the sung words. To change one line, change it here and choose its part above.",
        "placeholder": ""
       },
       {
@@ -1854,6 +2215,28 @@
        "default": 0.4,
        "unit": "",
        "help": "Low keeps the original and changes small details. High follows your words more and changes more."
+      },
+      {
+       "id": "start",
+       "label": "Change only from",
+       "kind": "number",
+       "min": 0,
+       "max": 600,
+       "step": 0.5,
+       "default": 0,
+       "unit": " s",
+       "help": "Leave both at 0 to change the whole recording."
+      },
+      {
+       "id": "end",
+       "label": "to",
+       "kind": "number",
+       "min": 0,
+       "max": 600,
+       "step": 0.5,
+       "default": 0,
+       "unit": " s",
+       "help": "Only this part is made again. The rest stays exactly as it was, with a short blend at each edge."
       },
       {
        "id": "seed",
@@ -1922,7 +2305,7 @@
     {
      "model": "chatterbox-turbo",
      "engine": "voice",
-     "does": "For speech made with Chatterbox: speaks only the sentences you changed.",
+     "does": "For speech made with Chatterbox: speaks only the sentences you changed, in the same voice.",
      "workflow": null,
      "settings": {},
      "params": [],
@@ -1947,7 +2330,7 @@
        "bar": "estimated"
       }
      ],
-     "engineVersion": "2"
+     "engineVersion": "3"
     },
     {
      "model": "kokoro",

@@ -289,6 +289,8 @@ pub fn keep_rest(original: &Path, edited: &Path) -> Result<f32> {
     });
     changed = imageops::blur(&grown, reach as f32 * 0.8);
     let mask = imageops::resize(&changed, w, h, imageops::FilterType::Triangle);
+    let mut after = after;
+    match_tone(&before, &mut after, &mask);
     let out = RgbaImage::from_fn(w, h, |x, y| {
         let m = f32::from(mask.get_pixel(x, y)[0]) / 255.0;
         let (p, q) = (before.get_pixel(x, y), after.get_pixel(x, y));
@@ -296,6 +298,68 @@ pub fn keep_rest(original: &Path, edited: &Path) -> Result<f32> {
     });
     out.save_with_format(edited, image::ImageFormat::Png)?;
     Ok(share)
+}
+
+/// Editing models often shift the colour of a whole picture a little. Inside the area that is taken from the edit,
+/// that shift is measured on the pixels that hardly changed, and taken away, so no seam shows at the edge of the area.
+/// `mask` says how much of the edit is used at each pixel, from 0 to 255.
+fn match_tone(before: &image::RgbaImage, after: &mut image::RgbaImage, mask: &image::GrayImage) {
+    let mut shift: [Vec<i16>; 3] = [vec![], vec![], vec![]];
+    for (x, y, m) in mask.enumerate_pixels() {
+        if m[0] < 128 {
+            continue;
+        }
+        let (p, q) = (before.get_pixel(x, y), after.get_pixel(x, y));
+        let d: [i16; 3] = std::array::from_fn(|i| i16::from(q[i]) - i16::from(p[i]));
+        if d.iter().all(|v| v.abs() < 40) {
+            for i in 0..3 {
+                shift[i].push(d[i]);
+            }
+        }
+    }
+    let inside = mask.pixels().filter(|m| m[0] >= 128).count();
+    // only when enough of the area is the same content, so the shift can be told apart from the change
+    if inside == 0 || shift[0].len() * 10 < inside {
+        return;
+    }
+    let median: [i16; 3] = std::array::from_fn(|i| {
+        let v = &mut shift[i];
+        let mid = v.len() / 2;
+        *v.select_nth_unstable(mid).1
+    });
+    if median.iter().all(|m| m.abs() < 2) {
+        return;
+    }
+    for (x, y, q) in after.enumerate_pixels_mut() {
+        if mask.get_pixel(x, y)[0] > 0 {
+            for i in 0..3 {
+                q[i] = (i16::from(q[i]) - median[i]).clamp(0, 255) as u8;
+            }
+        }
+    }
+}
+
+/// After an edit, keeps only what was painted: the edit inside the painted area, with a soft edge,
+/// and the original everywhere else. White in the mask means change.
+pub fn keep_outside(original: &Path, edited: &Path, mask: &Path) -> Result<()> {
+    use image::{Rgba, RgbaImage, imageops};
+    let before = open_image(original)?.to_rgba8();
+    let (w, h) = before.dimensions();
+    let mut after = imageops::resize(&open_image(edited)?.to_rgba8(), w, h, imageops::FilterType::Lanczos3);
+    let painted = open_image(mask)?.to_luma8();
+    let soft = (w.max(h) as f32 / 250.0).max(1.5);
+    let m = imageops::blur(&imageops::resize(&painted, w, h, imageops::FilterType::Triangle), soft);
+    if m.pixels().all(|p| p[0] < 8) {
+        anyhow::bail!("nothing was painted");
+    }
+    match_tone(&before, &mut after, &m);
+    let out = RgbaImage::from_fn(w, h, |x, y| {
+        let k = f32::from(m.get_pixel(x, y)[0]) / 255.0;
+        let (p, q) = (before.get_pixel(x, y), after.get_pixel(x, y));
+        Rgba(std::array::from_fn(|i| (f32::from(p[i]) * (1.0 - k) + f32::from(q[i]) * k).round() as u8))
+    });
+    out.save_with_format(edited, image::ImageFormat::Png)?;
+    Ok(())
 }
 
 fn hash_of(path: &Path) -> Result<(String, u64)> {
@@ -371,10 +435,56 @@ mod tests {
         let out = image::open(&b).unwrap().to_rgba8();
         assert!(share > 0.01 && share < 0.1, "{share}");
         assert_eq!(out.get_pixel(20, 20), base.get_pixel(20, 20), "far away, the original is back exactly");
-        assert_eq!(out.get_pixel(230, 130)[0], 230, "the change itself stays");
+        assert_eq!(out.get_pixel(230, 130)[0], 224, "the change itself stays, less the shift of the whole picture");
         // a change of everything is left alone
         image::RgbaImage::from_pixel(400, 300, image::Rgba([10, 10, 40, 255])).save(&b).unwrap();
         assert_eq!(keep_rest(&a, &b).unwrap(), 1.0);
+    }
+    #[test]
+    fn only_the_painted_part_changes() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b, m) = (d.path().join("a.png"), d.path().join("b.png"), d.path().join("m.png"));
+        image::RgbaImage::from_pixel(300, 200, image::Rgba([10, 20, 30, 255])).save(&a).unwrap();
+        image::RgbaImage::from_pixel(300, 200, image::Rgba([200, 100, 50, 255])).save(&b).unwrap();
+        // painted at a smaller size, as a window may send it
+        let mut mask = image::GrayImage::new(150, 100);
+        for y in 30..70 {
+            for x in 50..100 {
+                mask.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+        mask.save(&m).unwrap();
+        keep_outside(&a, &b, &m).unwrap();
+        let out = image::open(&b).unwrap().to_rgba8();
+        assert_eq!(*out.get_pixel(5, 5), image::Rgba([10, 20, 30, 255]), "outside, the original");
+        assert_eq!(*out.get_pixel(150, 100), image::Rgba([200, 100, 50, 255]), "inside, the edit");
+        // an edit that also brightens everything a little: the brightening is taken away, the change stays
+        let base = image::RgbaImage::from_fn(300, 200, |x, _| image::Rgba([(x / 3) as u8 + 40, 90, 120, 255]));
+        base.save(&a).unwrap();
+        let mut edit = image::RgbaImage::from_fn(300, 200, |x, y| {
+            let p = base.get_pixel(x, y);
+            image::Rgba([p[0] + 14, p[1] + 14, p[2] + 14, 255])
+        });
+        for y in 80..120 {
+            for x in 30..60 {
+                edit.put_pixel(x, y, image::Rgba([20, 60, 250, 255]));
+            }
+        }
+        edit.save(&b).unwrap();
+        let mut mask = image::GrayImage::new(300, 200);
+        for y in 0..200 {
+            for x in 0..150 {
+                mask.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+        mask.save(&m).unwrap();
+        keep_outside(&a, &b, &m).unwrap();
+        let out = image::open(&b).unwrap().to_rgba8();
+        let near = |x: u32, y: u32| (0..3).all(|i| (i32::from(out.get_pixel(x, y)[i]) - i32::from(base.get_pixel(x, y)[i])).abs() <= 1);
+        assert!(near(100, 20) && near(140, 190), "the unchanged parts of the painted area match the original, so no seam");
+        assert_eq!(out.get_pixel(45, 100)[2], 236, "the change itself stays, less the shift");
+        image::GrayImage::new(10, 10).save(&m).unwrap();
+        assert!(keep_outside(&a, &b, &m).is_err(), "an empty mask is refused");
     }
     #[test]
     fn knows_its_file_types() {

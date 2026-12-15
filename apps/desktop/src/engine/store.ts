@@ -16,7 +16,7 @@ interface Lab {
   link: 'loading' | 'ready' | 'lost' | 'failed'; problem: string;
   project: string; projects: Project[]; thread: string; threads: Thread[]; messages: Message[]; assets: Asset[]; jobs: Job[]; runs: Run[]; toasts: Toast[];
   downloads: Record<string, Download>; ready: Set<string>; speed: number; toGo: number; limit: { parallel: number; limitMBps: number }; root: string; engines: Engine[];
-  approvals: Approval[]; agents: Agent[]; agentLog: AgentLog[]; pipelines: Pipeline[]; pipelineRuns: PipelineRun[];
+  approvals: Approval[]; agents: Agent[]; agentLog: AgentLog[]; pipelines: Pipeline[]; pipelineRuns: PipelineRun[]; /** what the core says is still wrong with each pipeline */ pipeProblems: Record<string, string>;
   dictation: DictationSettings; dictationNeeds: string[]; said: Said[]; heard: Dictated | null; loud: number;
   system: System | null; gpu: Gpu | null; ram: { usedMb: number; totalMb: number } | null; attached: string | null;
 
@@ -43,7 +43,7 @@ const EMPTY: DictationSettings = { level: 'clean', language: '', words: [], snip
 
 export const useLab = create<Lab>((set, get) => ({
   link: 'loading', problem: '', project: '', projects: [], thread: '', threads: [], messages: [], assets: [], jobs: [], runs: [], toasts: [], downloads: {}, ready: new Set(), speed: 0, toGo: 0, limit: { parallel: 2, limitMBps: 0 }, root: '', engines: [],
-  approvals: [], agents: [], agentLog: [], pipelines: [], pipelineRuns: [], dictation: EMPTY, dictationNeeds: [], said: [], heard: null, loud: 0, system: null, gpu: null, ram: null, attached: null,
+  approvals: [], agents: [], agentLog: [], pipelines: [], pipelineRuns: [], pipeProblems: {}, dictation: EMPTY, dictationNeeds: [], said: [], heard: null, loud: 0, system: null, gpu: null, ram: null, attached: null,
 
   setProject: (project) => { set({ project, thread: get().threads.find((x) => x.project === project)?.id ?? '', attached: null }); void tried(call('PUT', 'settings/project', project)); },
   saveProject: (p) => tried(call<Project>('POST', 'projects', { id: '', name: '', commercial: false, ...p })),
@@ -87,7 +87,11 @@ export const useLab = create<Lab>((set, get) => ({
   setLimit: (limit) => { set({ limit }); void tried(call('PUT', 'downloads', limit)); },
   installEngine: (x) => void tried(call('POST', `engines/${id(x)}/install`)),
 
-  savePipeline: (p) => { set((s) => ({ pipelines: s.pipelines.some((x) => x.id === p.id) ? s.pipelines.map((x) => (x.id === p.id ? p : x)) : [...s.pipelines, p] })); soon(`pipe-${p.id}`, () => void tried(call('POST', 'pipelines', p))); },
+  savePipeline: (p) => {
+    set((s) => ({ pipelines: s.pipelines.some((x) => x.id === p.id) ? s.pipelines.map((x) => (x.id === p.id ? p : x)) : [...s.pipelines, p] }));
+    // the core says what is still missing; a start that cannot work comes back switched off
+    soon(`pipe-${p.id}`, () => void tried(call<{ problem: string | null; pipeline: Pipeline }>('POST', 'pipelines', p)).then((r) => { if (r) set((s) => ({ pipeProblems: { ...s.pipeProblems, [p.id]: r.problem ?? '' }, pipelines: s.pipelines.map((x) => (x.id === p.id && Boolean(x.trigger?.on) !== Boolean(r.pipeline.trigger?.on) ? { ...x, trigger: r.pipeline.trigger } : x)) })); }));
+  },
   dropPipeline: (x) => void tried(call('DELETE', `pipelines/${id(x)}`)),
   runPipeline: async (x, prompt, source) => Boolean(await tried(call('POST', `pipelines/${id(x)}/run`, { prompt, project: get().project, source }))),
   steerPipeline: (x, how) => void tried(call('POST', `pipeline-runs/${id(x)}/${how}`)),

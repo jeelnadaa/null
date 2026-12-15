@@ -184,3 +184,10 @@ h2.sub { font-size: var(--t-l); font-stretch: 85%; font-weight: 700; margin-bloc
 .tags-help { display: grid; gap: 6px; margin: 6px 0 0; } .tags-help p { margin: 0; font-size: var(--t-s); } .tags-help .chip { min-height: 26px; padding: 0 8px; font-family: var(--mono, monospace); font-size: var(--t-s); }
 .model .uses { list-style: none; padding: 0; margin: 2px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: var(--t-s); } .model .uses li { cursor: help; }
 .dlg.guide { max-width: 760px; } .guide section { margin-top: 14px; } .guide h3 { margin: 0 0 6px; } .guide-row { padding: 8px 0; border-top: 1px solid var(--line); } .guide-row > p { margin: 0 0 6px; } .guide-row ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; } .guide-row li > .soft { display: block; font-size: var(--t-s); } .guide .chip { margin-left: 6px; min-height: 20px; font-size: var(--t-xs, 11px); }
+.trigger { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; } .trigger .stack { gap: 8px; }
+.step-model { gap: 6px 10px; } .step-model .select.drop { max-width: 100%; }
+.part-bar { position: relative; height: 6px; margin-top: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; } .part-bar i { position: absolute; top: 0; bottom: 0; background: var(--dye, currentColor); }
+dialog.painting { max-width: min(1100px, 94vw); width: min(1100px, 94vw); } .dlg.painter { max-width: none; } .painter-stage { position: relative; display: grid; place-items: center; background: var(--sunk); max-height: 68dvh; overflow: hidden; }
+.painter-stage img { max-width: 100%; max-height: 68dvh; display: block; user-select: none; }
+.painter-frame { position: relative; line-height: 0; } .painter-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .55; cursor: crosshair; touch-action: none; }
+.painter-tools { gap: 12px; margin-top: 10px; }

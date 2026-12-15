@@ -3,7 +3,7 @@ import registry from '../../../../registry/models.json';
 import { cross, dimension, DIMENSIONS, group, measure, MEASURES, quantile } from '../charts/stats';
 import { checkDyes } from '../weave/colour';
 import { cloneDraft, drawdown, longestFloat, PRESETS, REPEAT } from '../weave/draft';
-import { CAPABILITIES, modelById, route } from './catalog';
+import { CAPABILITIES, modelById, modelsOf, route, wayOf } from './catalog';
 import type { Run } from './types';
 import { DYES } from './dyes';
 
@@ -38,4 +38,20 @@ describe('statistics', () => {
 describe('colours', () => {
   it('every ready-made dye set is readable and tells types apart', () => { for (const d of DYES) { expect(checkDyes(d.light, '#e9eaea'), `${d.name} light`).toEqual([]); expect(checkDyes(d.dark, '#131415'), `${d.name} dark`).toEqual([]); } });
   it('catches dyes that look alike', () => expect(checkDyes(['#C8402F', '#C9412F', '#A4770A', '#0F8A6D', '#9A3F93'], '#e9eaea').length).toBeGreaterThan(0));
+});
+
+describe('settings that bring their own download', () => {
+  const kokoro = wayOf('audio.speak', 'kokoro')!;
+  it('a voice that is not part of Kokoro is downloaded with it', () => {
+    expect(modelsOf(kokoro, {})).toEqual(['kokoro']);
+    expect(modelsOf(kokoro, { voice: 'af_heart' })).toEqual(['kokoro']);
+    expect(modelsOf(kokoro, { voice: 'bf_lily' })).toEqual(['kokoro', 'kokoro-voice-bf_lily']);
+  });
+  it('every such download is a known, hidden model, and no Japanese voice is offered', () => {
+    const needs = CAPABILITIES.flatMap((c) => c.ways.flatMap((w) => w.params.flatMap((p) => (p.kind === 'choice' ? p.options.map((o) => o.needs).filter(Boolean) : []))));
+    expect(needs.length).toBe(44);
+    for (const n of needs) expect(modelById(n!)?.hidden).toBe(true);
+    const voices = kokoro.params.find((p) => p.id === 'voice');
+    expect(voices?.kind === 'choice' && voices.options.some((o) => o.value.startsWith('j'))).toBe(false);
+  });
 });
