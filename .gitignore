@@ -12,3 +12,5 @@ __pycache__/
 .env*
 apps/desktop/src-tauri/gen/
 installers/
+site/tools/__pycache__/
+video/launch/out/

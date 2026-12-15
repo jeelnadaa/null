@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "design/**"]
+    paths-ignore: ["**.md", "design/**", "site/**", "video/**"]
 
 concurrency:
   group: ci-${{ github.ref }}

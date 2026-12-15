@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="dark">
+<title>null launch film</title>
+<style>
+@font-face { font-family: 'Special Gothic'; src: url(/site/fonts/special-gothic.woff2) format('woff2'); font-weight: 400 700; font-stretch: 75% 125%; }
+@font-face { font-family: 'Martian Mono'; src: url(/site/fonts/martian-mono.woff2) format('woff2'); font-weight: 100 800; font-stretch: 75% 112.5%; }
+:root { --bg: #131415; --ink: #eceded; --soft: #a5aaad; --sunk: #0d0e0f; --surface: #1a1b1d; --line: #303336;
+  --image: #e16852; --video: #5485d7; --audio: #deb049; --d3: #37a885; --language: #d190d4; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: 'Special Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+#frame { position: absolute; inset: 0; overflow: hidden; }
+#bg { position: absolute; inset: -10%; opacity: .55; }
+canvas { display: block; }
+#warp { position: absolute; inset: 0; width: 100%; height: 100%; }
+#world { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.scene { position: absolute; left: 0; top: 0; width: 100%; height: 100%; visibility: hidden; }
+.abs { position: absolute; }
+.type { font-weight: 700; font-stretch: 75%; letter-spacing: -.02em; line-height: .92; }
+.mono { font-family: 'Martian Mono', monospace; font-stretch: 75%; color: var(--soft); letter-spacing: -.01em; }
+.prompt { background: #232527; border: 1px solid #74797d; border-bottom: 0; display: flex; gap: .7em; align-items: baseline; padding: .7em .9em; }
+.prompt .who { font-family: 'Martian Mono', monospace; font-stretch: 75%; color: var(--soft); font-size: .8em; }
+.prompt .caret { display: inline-block; width: .12em; height: 1em; vertical-align: -.15em; margin-left: .08em; }
+.cloth-edge { height: 8px; background-size: 40px; }
+.selv { display: flex; gap: .9em; align-items: center; padding: .55em .8em; background: var(--surface); border-top: 7px solid transparent; border-image-slice: 20; border-image-repeat: round; }
+.selv b { font-family: 'Special Gothic'; font-weight: 700; font-stretch: 85%; }
+.bar { position: relative; height: 18px; background: repeating-linear-gradient(90deg, #4a4e52 0 1px, transparent 1px 5px), var(--sunk); }
+.bar i { position: absolute; inset: 0; transform-origin: 0 50%; background-size: 48px; }
+.bar b { position: absolute; top: 50%; width: 34px; height: 12px; margin: -6px 0 0 -17px; background: var(--ink); clip-path: polygon(0 50%, 22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%); }
+.word { display: inline-block; }
+.dye { display: inline-block; }
+</style>
+</head>
+<body>
+<div id="frame">
+  <div id="bg"></div>
+  <canvas id="warp"></canvas>
+  <div id="world"></div>
+  <canvas id="roll" class="abs"></canvas>
+</div>
+<script type="module">
+import { theLoom, tile, rgb, mix, rand } from '/site/js/weave.js';
+import * as THREE from '/site/js/three.min.js';
+
+const q = new URLSearchParams(location.search), W = +(q.get('w') || 1920), H = +(q.get('h') || 1080);
+const SHAPE = H > W ? 'portrait' : H === W ? 'square' : 'landscape', U = Math.min(W, H) / 1080;
+const TL = await (await fetch('timeline.json')).json(), S = TL.scenes;
+const $ = (s, r = document) => r.querySelector(s);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3), inout = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const spring = (x) => { x = clamp(x); return 1 - Math.exp(-6 * x) * Math.cos(9 * x); }; // a taut string: quick, small overshoot
+const DY = { image: '#e16852', video: '#5485d7', audio: '#deb049', '3d': '#37a885', language: '#d190d4' }, DL = Object.values(DY);
+const INK = rgb('#eceded'), GROUND = rgb('#131415');
+const C = { fig: INK, ground: mix(GROUND, INK, .07), warp: [...mix(GROUND, INK, .3), 0], dye: rgb(DY.image) };
+document.body.style.fontSize = `${30 * U}px`;
+const frame = $('#frame'), world = $('#world');
+
+// ------------------------------------------------------------------ layout per shape
+const ROLL = { landscape: { x: 54 * U, w: 132 * U }, portrait: { x: 24 * U, w: 120 * U }, square: { x: 30 * U, w: 96 * U } }[SHAPE];
+const ST = { // the stage, where each scene's content sits
+  landscape: { x: 270 * U, y: 110 * U, w: W - 270 * U - 110 * U, h: H - 220 * U },
+  portrait: { x: 176 * U, y: H * .19, w: W - 176 * U - W * .16, h: H * .58 },
+  square: { x: 170 * U, y: 90 * U, w: W - 170 * U - 70 * U, h: H - 180 * U },
+}[SHAPE];
+const fs = { hero: SHAPE === 'landscape' ? 200 * U : SHAPE === 'square' ? 150 * U : 132 * U, big: SHAPE === 'landscape' ? 112 * U : 92 * U, mid: SHAPE === 'landscape' ? 58 * U : 48 * U, label: 24 * U };
+
+// ------------------------------------------------------------------ assets
+await Promise.all([document.fonts.load('700 100px "Special Gothic"'), document.fonts.load('400 30px "Special Gothic"'), document.fonts.load('500 30px "Martian Mono"')]);
+const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+const M = '/site/media/';
+const pics = Object.fromEntries(await Promise.all(['bread', 'chair-teal', 'chair-violet', 'train', 'lighthouse', 'boat', 'greenhouse', 'telescope', 'kettle', 'books', 'fern', 'pear', 'bottle', 'teapot', 'cup-blue', 'cup-yellow', 'cup-green', 'spoon'].map(async (n) => [n, await img(`${M}${n}.webp`)])));
+const frames = await Promise.all([...Array(33)].map((_, i) => img(`assets/lighthouse/${String(i + 1).padStart(3, '0')}.jpg`)));
+const waves = await (await fetch('/site/js/waves.json')).json();
+const clothCss = (hex, k = .3) => { const d = rgb(hex); return tile(d, mix(d, INK, k)); };
+const CLOTH = Object.fromEntries(Object.entries(DY).map(([k, v]) => [k, clothCss(v)])); CLOTH.ink = tile(INK, mix(INK, GROUND, .35));
+$('#bg').style.background = `${tile(mix(GROUND, INK, .05), mix(GROUND, INK, .025), 5)} 0 0 / ${40 * U}px`;
+
+// ------------------------------------------------------------------ helpers
+const el = (html, parent) => { const t = document.createElement('template'); t.innerHTML = html.trim(); const n = t.content.firstElementChild; parent.append(n); return n; };
+const place = (n, x, y, w, h) => { Object.assign(n.style, { left: `${x}px`, top: `${y}px` }); if (w != null) n.style.width = `${w}px`; if (h != null) n.style.height = `${h}px`; return n; };
+const canvas = (parent, x, y, w, h) => { const c = place(el('<canvas class="abs"></canvas>', parent), x, y, w, h); c.width = Math.round(w); c.height = Math.round(h); return c; };
+/** A text mask for true jacquard lettering. */
+function mask(lines, size, w) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'), font = () => { g.font = `700 ${size}px "Special Gothic"`; g.fontStretch = 'condensed'; g.letterSpacing = `${-.025 * size}px`; };
+  font(); const lh = size * .9, h = Math.ceil(lines.length * lh + size * .28); c.width = Math.ceil(w); c.height = h; font();
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, h); g.fillStyle = '#fff'; lines.forEach((l, i) => g.fillText(l, size * .04, size * .82 + i * lh)); c.dataset.dirty = '1'; return c;
+}
+const textW = (t, size) => { const g = document.createElement('canvas').getContext('2d'); g.font = `700 ${size}px "Special Gothic"`; g.fontStretch = 'condensed'; g.letterSpacing = `${-.025 * size}px`; return g.measureText(t).width; };
+const fit = (lines, size, w) => Math.min(size, size * w / Math.max(...lines.map((l) => textW(l, size))) * .98);
+const weaveText = (cv, m, t, dye = DY.image, thread = 4.4 * U, shuttleOn = true, light = false) => {
+  const f = clamp(t), rows = cv.height / thread, row = Math.floor(f * rows) / rows, pass = f * rows; const sh = (pass % 2) < 1 ? pass % 1 : 1 - pass % 1;
+  theLoom().draw(cv, { image: m, jacquard: true, from: 0, to: cv.width / thread, front: f >= 1 ? 1 : row + (sh * 0), shuttle: f < 1 && shuttleOn ? sh : -1, fig: light ? rgb('#16181a') : C.fig, ground: light ? rgb('#e4e1d8') : C.ground, warp: light ? [...rgb('#9a978f'), 0] : C.warp, dye: rgb(dye), bare: Math.round(cv.width / (11 * U)), bareAlpha: .5, band: 1, top: 0 });
+};
+const weavePic = (cv, image, from, to, front, shuttle, real = 0, dye = DY.image, row = 0) => theLoom().draw(cv, { image, from, to, front, shuttle, real, row, warp: [...mix(GROUND, INK, .32), 0], weft: [...mix(GROUND, INK, .32), 0], dye: rgb(dye), bare: Math.round(cv.width / (11 * U)), bareAlpha: .5 });
+const words = (n, list, t, t0) => { n.innerHTML = list.map(([w, at]) => `<span class="word" style="opacity:${clamp((t - t0 - at) * 6)};transform:translateY(${(1 - ease((t - t0 - at) * 4)) * 14 * U}px)">${w}</span>`).join(' '); };
+const typeOn = (n, text, k) => { const c = Math.round(clamp(k) * text.length); n.innerHTML = `${text.slice(0, c)}<span class="caret" style="background:currentColor;opacity:${k < 1 ? 1 : 0}"></span>`; };
+const selv = (parent, kind, label, meta) => el(`<div class="selv abs mono" style="border-image-source:${CLOTH[kind]};font-size:${fs.label}px"><b style="color:${DY[kind]}">${label}</b><span>${meta}</span></div>`, parent);
+
+// ------------------------------------------------------------------ the scenes, one under another down the warp
+const order = Object.keys(S).filter((k) => k !== 'hush');
+const starts = order.map((k) => S[k]);
+const scenes = {};
+const mk = (name) => { const n = el(`<div class="scene" data-s="${name}" style="transform-origin:50% ${name === 'climax' ? '0%' : '50%'}"></div>`, world); scenes[name] = { n, idx: order.indexOf(name) }; return n; };
+
+/* 1. the null sign, woven from bare threads (hook in frame 1) */
+{ const n = mk('mark'), side = Math.min(ST.h * 1.02, ST.w * .9), x = ST.x + (ST.w - side) / 2, y = (H - side) / 2;
+  const src = document.createElement('canvas'); src.width = src.height = 1024; const g = src.getContext('2d'); g.fillStyle = '#131415'; g.fillRect(0, 0, 1024, 1024); g.scale(16, 16);
+  const ring = ['M11.73 43.89A23.5 23.5 0 0 1 40.51 10.09L33.06 17.54A14.5 14.5 0 0 0 18.45 37.17Z', 'M53.91 23.49A23.5 23.5 0 0 1 20.11 52.27L26.83 45.55A14.5 14.5 0 0 0 46.46 30.94Z', 'M44.94 12.38A23.5 23.5 0 0 1 46.85 13.79L40.44 20.21A14.5 14.5 0 0 0 38.35 18.97Z', 'M50.21 17.15A23.5 23.5 0 0 1 51.62 19.06L45.03 25.65A14.5 14.5 0 0 0 43.79 23.56Z', 'M14.57 47.77A23.5 23.5 0 0 0 16.23 49.43L22.61 43.05A14.5 14.5 0 0 1 20.95 41.39Z'];
+  const threads = [['M5.24 48.72L10.32 43.63', 'M18.94 35.02L48.72 5.24'], ['M7.45 51.53L38.63 20.35', 'M46.7 12.28L51.53 7.45'], ['M9.66 54.34L14.61 49.39', 'M22.52 41.48L54.34 9.66'], ['M12.47 56.55L43.65 25.37', 'M51.72 17.3L56.55 12.47'], ['M15.28 58.76L20.37 53.68', 'M28.98 45.06L58.76 15.28']];
+  g.lineWidth = 2.55; threads.forEach((ps, i) => { g.strokeStyle = DL[i]; ps.forEach((d) => g.stroke(new Path2D(d))); }); g.fillStyle = '#eceded'; ring.forEach((d) => g.fill(new Path2D(d)));
+  scenes.mark.cv = canvas(n, x, y, side, side); scenes.mark.src = src; }
+
+/* 2. Made here. Thread by thread. */
+{ const n = mk('title'); const l2 = SHAPE === 'portrait' ? ['Thread by', 'thread.'] : ['Thread by thread.'];
+  const size = fit(['Thread by thread.'].concat(l2), fs.hero, ST.w); const m1 = mask(['Made here.'], size, ST.w), m2 = mask(l2, size, ST.w);
+  const top = (H - (m1.height + m2.height)) / 2 - 10 * U;
+  scenes.title.c1 = canvas(n, ST.x, top, ST.w, m1.height); scenes.title.c2 = canvas(n, ST.x, top + m1.height, ST.w, m2.height); Object.assign(scenes.title, { m1, m2 }); }
+
+/* 3. the name */
+{ const n = mk('name'); const size = fit(['null'], fs.hero * 1.6, ST.w * (SHAPE === 'landscape' ? .5 : .8)); const m = mask(['null'], size, textW('null', size) + size * .2);
+  const top = SHAPE === 'landscape' ? H * .2 : H * .22;
+  scenes.name.cv = canvas(n, ST.x, top, m.width, m.height); scenes.name.m = m;
+  scenes.name.line = place(el(`<p class="abs type" style="font-size:${fs.mid * (SHAPE === 'portrait' ? 1.35 : 1)}px;line-height:1.18;font-weight:600;font-stretch:88%;max-width:${ST.w}px"></p>`, n), ST.x, top + m.height + 30 * U, ST.w);
+  scenes.name.list = 'makes pictures, video, sound, speech, 3D models and words on your own graphics card.'.split(' ').map((w, i) => [w, i * .06]); }
+
+/* 4. a picture, woven step by step (a real job, 25 s, shown faster) */
+{ const n = mk('picture'), L = SHAPE === 'landscape';
+  const side = L ? Math.min(ST.h * .82, ST.w * .5) : Math.min(ST.w * .9, ST.h * .5), ix = L ? ST.x + ST.w - side : ST.x + (ST.w - side) / 2, iy = L ? ST.y + 10 * U : ST.y + ST.h * .17;
+  const pw = L ? ST.w - side - 60 * U : ST.w;
+  scenes.picture.prompt = place(el(`<div class="abs prompt" style="font-size:${fs.mid * .62}px;width:${pw}px"><span class="who">You</span><span class="t"></span></div>`, n), ST.x, L ? ST.y + 60 * U : ST.y - 10 * U);
+  el(`<i class="abs cloth-edge" style="left:0;right:0;bottom:-8px;background-image:${CLOTH.image}"></i>`, scenes.picture.prompt);
+  scenes.picture.say = place(el(`<p class="abs type" style="font-size:${fs.big * .62}px;font-stretch:82%;line-height:1"></p>`, n), ST.x, L ? ST.y + 300 * U : iy + side + 150 * U, pw);
+  scenes.picture.cv = canvas(n, ix, iy, side, side);
+  scenes.picture.bar = place(el(`<div class="abs bar"><i style="background-image:${CLOTH.image}"></i><b></b></div>`, n), ix, iy + side + 18 * U, side);
+  scenes.picture.sv = place(selv(n, 'image', 'Image', 'Z-Image Turbo · seed 51410 · real job 25 s'), ix, iy + side + 50 * U, side);
+  if (L) scenes.picture.sv.style.width = `${side}px`; }
+
+/* 5. edit with words */
+{ const n = mk('edit'), L = SHAPE === 'landscape';
+  const side = L ? Math.min(ST.h * .9, ST.w * .5) : Math.min(ST.w * .9, ST.h * .48), ix = L ? ST.x : ST.x + (ST.w - side) / 2, iy = L ? (H - side) / 2 : ST.y + ST.h * .2;
+  const tx = L ? ST.x + side + 70 * U : ST.x, tw = L ? ST.w - side - 70 * U : ST.w;
+  const teal = place(el('<img class="abs">', n), ix, iy, side, side); teal.src = pics['chair-teal'].src;
+  scenes.edit.cv = canvas(n, ix, iy, side, side);
+  scenes.edit.prompt = place(el(`<div class="abs prompt" style="font-size:${fs.mid * .6}px;width:${tw}px"><span class="who">You</span><span class="t"></span></div>`, n), tx, L ? iy + 40 * U : ST.y - 10 * U);
+  el(`<i class="abs cloth-edge" style="left:0;right:0;bottom:-8px;background-image:${CLOTH.image}"></i>`, scenes.edit.prompt);
+  scenes.edit.head = place(el(`<p class="abs type" style="font-size:${fs.big * .8}px">Only the part<br>you name changes.</p>`, n), tx, L ? iy + side - 260 * U : iy + side + 40 * U, tw);
+  scenes.edit.sv = place(selv(n, 'image', 'Edit', 'FLUX.2 Klein 4B · 33 s'), tx, L ? iy + side - 40 * U : iy + side + 220 * U); }
+
+/* 6. video, frames arriving row by row */
+{ const n = mk('video'), L = SHAPE === 'landscape';
+  const vw = L ? ST.w * .66 : ST.w, vh = vw * 480 / 832, vx = L ? ST.x + ST.w - vw : ST.x, vy = L ? (H - vh) / 2 - 20 * U : ST.y + ST.h * .3;
+  scenes.video.cv = canvas(n, vx, vy, vw, vh);
+  scenes.video.head = place(el(`<p class="abs type" style="font-size:${fs.big * .74}px">Frames arrive<br>row by row.</p>`, n), ST.x, L ? vy : ST.y, L ? ST.w - vw - 40 * U : ST.w);
+  scenes.video.prompt = place(el(`<div class="abs prompt" style="font-size:${fs.mid * .5}px;width:${L ? ST.w - vw - 50 * U : ST.w}px"><span class="who">You</span><span class="t"></span></div>`, n), ST.x, L ? vy + 260 * U : vy + vh + 50 * U);
+  el(`<i class="abs cloth-edge" style="left:0;right:0;bottom:-8px;background-image:${CLOTH.video}"></i>`, scenes.video.prompt);
+  scenes.video.sv = place(selv(n, 'video', 'Video', 'Wan 2.2 TI2V 5B · 832 × 480'), vx, vy + vh + 4 * U); scenes.video.sv.style.width = `${vw}px`; }
+
+/* 7. a voice null made, heard as it was made */
+{ const n = mk('voice'), L = SHAPE === 'landscape';
+  const P = SHAPE === 'portrait', wy = L ? H * .2 : ST.y + 40 * U, wh = L ? H * .36 : ST.h * (P ? .48 : .34), N = L ? 120 : P ? 44 : 64;
+  scenes.voice.threads = [...Array(N)].map((_, i) => { const a = waves['lamp-voice'].peaks[Math.floor(i * 120 / N)]; return place(el(`<i class="abs" style="background:#4a4e52;border-radius:2px"></i>`, n), ST.x + i * ST.w / N, wy + wh * (1 - (.08 + a * .92)) / 2, Math.max(2, ST.w / N * (P ? .62 : .42)), wh * (.08 + a * .92)); });
+  scenes.voice.cap = place(el(`<p class="abs type" style="font-size:${fs.big * (P ? .92 : .74)}px;line-height:${P ? 1.3 : 1.14}"></p>`, n), ST.x, wy + wh + 50 * U, ST.w * (P ? .86 : 1));
+  scenes.voice.sv = place(selv(n, 'audio', 'Speech', 'Qwen3-TTS · made by null · as you hear it'), ST.x, L ? H - 170 * U : ST.y + ST.h - 30 * U); n.style.transformOrigin = `${ST.x}px ${wy + wh}px`; }
+
+/* 8. 3D: one picture to a model, wound like a bobbin */
+const three = (() => {
+  const n = mk('three'), L = SHAPE === 'landscape', vw = L ? ST.w * .62 : ST.w, vh = L ? ST.h : ST.h * .62, vx = L ? ST.x + ST.w - vw : ST.x, vy = L ? ST.y : ST.y + ST.h * .3;
+  const cv = place(el('<canvas class="abs"></canvas>', n), vx, vy, vw, vh);
+  scenes.three.head = place(el(`<p class="abs type" style="font-size:${fs.big * .74}px">One picture.<br>A model you<br>can turn.</p>`, n), ST.x, L ? ST.y + 40 * U : ST.y, L ? ST.w - vw : ST.w);
+  scenes.three.stages = place(el(`<p class="abs mono" style="font-size:${fs.label * 1.15}px;display:flex;gap:${22 * U}px">${['Points', 'Thread', 'Clay', 'Material'].map((s) => `<span>${s}</span>`).join('')}</p>`, n), ST.x, L ? ST.y + 420 * U : vy - 50 * U);
+  const src = place(el('<img class="abs">', n), ST.x, L ? ST.y + 500 * U : vy + vh - 170 * U, 170 * U, 170 * U); src.src = pics.train.src; src.style.border = `2px solid ${DY['3d']}`;
+  scenes.three.sv = place(selv(n, '3d', '3D', 'TRELLIS.2 · 99 s'), L ? vx : ST.x, L ? vy + vh - 50 * U : vy + vh + 10 * U);
+  const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(vw, vh, false); r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.localClippingEnabled = true;
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, vw / vh, .01, 100); scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6)); const k = new THREE.DirectionalLight(0xffffff, 2.4); k.position.set(2, 3, 2.5); scene.add(k);
+  const turn = new THREE.Group(); scene.add(turn);
+  const planes = [0, 1, 2, 3].map(() => [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0), new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)]);
+  let y0 = 0, Hm = 1;
+  const ready = new THREE.GLTFLoader().loadAsync('/site/media/train.glb').then((gltf) => {
+    const model = gltf.scene, box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3()), s = 1.7 / Math.max(size.x, size.y, size.z);
+    model.position.copy(centre).multiplyScalar(-s); model.scale.setScalar(s); Hm = size.y * s; y0 = -Hm / 2; model.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(model.matrixWorld).invert(), geos = []; model.traverse((o) => { if (o.isMesh) geos.push(o); });
+    const dye = new THREE.Color(DY['3d']);
+    const mats = [new THREE.PointsMaterial({ color: dye, size: .013, clippingPlanes: planes[0] }), new THREE.LineBasicMaterial({ color: dye, transparent: true, opacity: .8, clippingPlanes: planes[1] }), new THREE.MeshStandardMaterial({ color: 0xbfc2c3, roughness: .8, clippingPlanes: planes[2] })];
+    const layer = (make) => { const gg = new THREE.Group(); gg.position.copy(model.position); gg.scale.copy(model.scale); for (const m of geos) { const o = make(m); o.matrixAutoUpdate = false; o.matrix.copy(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)); gg.add(o); } turn.add(gg); };
+    layer((m) => { const gg = new THREE.BufferGeometry(), p = m.geometry.attributes.position, keep = []; for (let i = 0; i < p.count; i += 3) keep.push(p.getX(i), p.getY(i), p.getZ(i)); gg.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); return new THREE.Points(gg, mats[0]); });
+    layer((m) => new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 14), mats[1]));
+    layer((m) => new THREE.Mesh(m.geometry, mats[2]));
+    model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = planes[3]; } }); turn.add(model);
+    const d = 1.0 / Math.tan(15 * Math.PI / 180) / Math.min(1, cam.aspect * .9); cam.position.set(0, .42, d * .86); cam.lookAt(0, -.03, 0);
+  });
+  const draw = (lt) => {
+    const p = clamp(lt / 3.3); const lines = [0, 1, 2, 3].map((i) => y0 - .02 + clamp(p * 4.2 - i) * (Hm + .04));
+    planes.forEach(([up, lo], i) => { up.constant = lines[i]; lo.constant = -(i < 3 ? lines[i + 1] : y0 - 1); });
+    turn.rotation.y = -.9 + lt * .55; r.render(scene, cam);
+    [...scenes.three.stages.children].forEach((s, i) => { s.style.color = i <= Math.min(3, Math.floor(p * 4.2)) ? DY['3d'] : '#74797d'; });
+  };
+  return { ready, draw };
+})();
+
+/* 9. which loom: the app's own routing. One row per beat; they stay, so each can be read */
+{ const n = mk('router'), L = SHAPE === 'landscape';
+  scenes.router.head = place(el(`<p class="abs type" style="font-size:${fs.big * .74}px">Describe it.<br>null picks the loom.</p>`, n), ST.x, L ? H * .14 : ST.y, ST.w);
+  const list = [['a reading room in morning light', 'image', 'Make an image', 'Z-Image Turbo'], ['fog rolling over a lake, as a video', 'video', 'Make a video', 'Wan 2.2 TI2V 5B'], ['a short song about rain, with lyrics', 'audio', 'Make a song', 'ACE-Step 1.5'], ['Why is the sky blue?', 'language', 'Ask or write', 'Qwen3.5 4B']];
+  scenes.router.rows = list.map(([p, k, label, model], i) => place(el(`<div class="abs" style="display:grid;grid-template-columns:${L ? `minmax(0,1.15fr) ${70 * U}px minmax(0,1fr)` : `${50 * U}px 1fr`};gap:${10 * U}px ${24 * U}px;align-items:center"><span style="font-size:${fs.mid * .68}px;${L ? '' : 'grid-column:1/-1'}">“${p}”</span><i style="display:block;height:${22 * U}px;background:${CLOTH[k]} 0 0/40px"></i><span style="font-size:${fs.mid * .68}px;font-weight:700;font-stretch:86%;color:${DY[k]}">${label} <span class="mono" style="font-size:${fs.label}px;font-weight:400">${model}</span></span></div>`, n), ST.x, (L ? H * .42 : ST.y + ST.h * .3) + i * (L ? 112 : 190) * U, ST.w)); }
+
+/* 10. honest bars */
+{ const n = mk('bars'), L = SHAPE === 'landscape';
+  scenes.bars.head = place(el(`<p class="abs type" style="font-size:${fs.big * .86}px">Every wait has<br>a real bar.</p>`, n), ST.x, L ? H * .16 : ST.y, ST.w);
+  const kinds = [['image', 'Exact', 'steps the engine reports'], ['video', 'Estimated', 'striped, and it says “about”'], ['3d', 'Staged', 'one part per real stage']];
+  scenes.bars.rows = kinds.map(([k, a, b], i) => { const y = (L ? H * .5 : ST.y + ST.h * .38) + i * (L ? 130 : 170) * U; const r = place(el(`<div class="abs"><p style="display:flex;gap:${18 * U}px;align-items:baseline;margin-bottom:${12 * U}px"><b style="font-size:${fs.mid * .66}px;font-stretch:85%">${a}</b><span class="mono" style="font-size:${fs.label}px">${b}</span><span class="mono v" style="font-size:${fs.label}px;color:#eceded;margin-left:auto"></span></p><div class="bar"><i style="background-image:${k === 'video' ? `repeating-linear-gradient(-55deg, transparent 0 9px, rgba(19,20,21,.55) 9px 15px), ` : ''}${CLOTH[k]}"></i><b></b></div></div>`, n), ST.x, y, Math.min(ST.w, 1100 * U)); r.dataset.k = k; return r; }); }
+
+/* 11. nothing leaves */
+{ const n = mk('private'), L = SHAPE === 'landscape', side = L ? ST.h * .82 : ST.w * .8;
+  scenes.private.svg = place(el(`<svg class="abs" viewBox="0 0 64 64" style="overflow:visible"><g fill="#eceded"><path d="M11.73 43.89A23.5 23.5 0 0 1 40.51 10.09L33.06 17.54A14.5 14.5 0 0 0 18.45 37.17Z"/><path d="M53.91 23.49A23.5 23.5 0 0 1 20.11 52.27L26.83 45.55A14.5 14.5 0 0 0 46.46 30.94Z"/><path d="M44.94 12.38A23.5 23.5 0 0 1 46.85 13.79L40.44 20.21A14.5 14.5 0 0 0 38.35 18.97Z"/><path d="M50.21 17.15A23.5 23.5 0 0 1 51.62 19.06L45.03 25.65A14.5 14.5 0 0 0 43.79 23.56Z"/><path d="M14.57 47.77A23.5 23.5 0 0 0 16.23 49.43L22.61 43.05A14.5 14.5 0 0 1 20.95 41.39Z"/></g><g fill="none" stroke-width="2.55">${[['M5.24 48.72L10.32 43.63', 'M18.94 35.02L48.72 5.24'], ['M7.45 51.53L38.63 20.35', 'M46.7 12.28L51.53 7.45'], ['M9.66 54.34L14.61 49.39', 'M22.52 41.48L54.34 9.66'], ['M12.47 56.55L43.65 25.37', 'M51.72 17.3L56.55 12.47'], ['M15.28 58.76L20.37 53.68', 'M28.98 45.06L58.76 15.28']].map((ps, i) => ps.map((d) => `<path pathLength="1" stroke-dasharray="1" d="${d}" stroke="${DL[i]}"/>`).join('')).join('')}</g></svg>`, n), L ? ST.x : ST.x + (ST.w - side) / 2, L ? (H - side) / 2 : ST.y, side, side);
+  scenes.private.head = place(el(`<p class="abs type" style="font-size:${fs.big * .84}px">Nothing leaves<br>your computer.</p>`, n), L ? ST.x + side + 80 * U : ST.x, L ? H * .3 : ST.y + side + 40 * U, L ? ST.w - side - 80 * U : ST.w);
+  scenes.private.vows = place(el(`<p class="abs mono" style="font-size:${fs.label * 1.25}px;color:#eceded;line-height:1.7">${['No cloud.', 'No accounts.', 'No telemetry.'].map((v) => `<span style="display:block">${v}</span>`).join('')}</p>`, n), L ? ST.x + side + 80 * U : ST.x, L ? H * .3 + fs.big * 1.9 : ST.y + side + 40 * U + fs.big * 1.8); }
+
+/* 12. climax: one bolt of everything it made */
+{ const n = mk('climax'), names = ['bread', 'boat', 'greenhouse', 'telescope', 'kettle', 'books', 'fern', 'chair-violet', 'train', 'teapot', 'lighthouse', 'pear', 'bottle', 'cup-blue', 'spoon', 'cup-yellow'];
+  const cols = SHAPE === 'landscape' ? 6 : SHAPE === 'square' ? 4 : 3, gap = 14 * U, cw = (W + 220 * U - gap * (cols - 1)) / cols, rowsN = Math.ceil(names.length / cols) + (SHAPE === 'portrait' ? 1 : 0);
+  scenes.climax.tiles = []; for (let i = 0; i < cols * rowsN; i++) { const c = i % cols, r = Math.floor(i / cols); scenes.climax.tiles.push({ cv: canvas(n, -110 * U + c * (cw + gap), -60 * U + r * (cw + gap), cw, cw), im: pics[names[i % names.length]], d: (c + r) / (cols + rowsN) }); }
+  scenes.climax.wd = place(el(`<p class="abs type" style="font-size:${fs.hero * .78}px;color:#eceded;text-shadow:0 0 ${40 * U}px rgba(0,0,0,.9),0 0 ${12 * U}px rgba(0,0,0,.8)"></p>`, n), ST.x, H * (SHAPE === 'portrait' ? .44 : .38), ST.w); }
+
+/* 13. the end card */
+{ const n = mk('end'), L = SHAPE === 'landscape'; const lock = document.createElement('canvas'); lock.width = 1040; lock.height = 304; const g = lock.getContext('2d'); g.fillStyle = '#131415'; g.fillRect(0, 0, 1040, 304); g.scale(4, 4);
+  const mark = $('[data-s="mark"]') ? scenes.mark.src : null; g.drawImage(scenes.mark.src, 0, 0, 1024, 1024, 0, 0, 76, 76);
+  g.translate(94, 0); g.strokeStyle = '#eceded'; g.lineWidth = 12.4; ['M13.4 24V43.1', 'M13.4 52.1V72', 'M7.2 30.2H26.8A13.4 13.4 0 0 1 40.2 43.6V72', 'M86.8 24V72', 'M93 65.8H73.4A13.4 13.4 0 0 1 60 52.4V52.1', 'M60 24V43.1', 'M106.4 4V43.1', 'M106.4 52.1V72', 'M130 4V72'].forEach((d) => g.stroke(new Path2D(d)));
+  g.strokeStyle = DY.image; g.lineWidth = 4.6; ['M0 47.6H31.8', 'M48.6 47.6H78.4', 'M95.2 47.6H121.6', 'M138.4 47.6H146.4'].forEach((d) => g.stroke(new Path2D(d)));
+  const lw = L ? ST.w * .55 : ST.w, lh = lw * 304 / 1040, ly = L ? H * .26 : H * .26;
+  scenes.end.cv = canvas(n, ST.x, ly, lw, lh); scenes.end.src = lock;
+  scenes.end.l1 = place(el(`<p class="abs type" style="font-size:${fs.mid * 1.1}px">Made here. Thread by thread.</p>`, n), ST.x, ly + lh + 40 * U, ST.w);
+  scenes.end.l2 = place(el(`<p class="abs" style="display:flex;flex-wrap:wrap;gap:${18 * U}px ${30 * U}px;align-items:center;font-size:${fs.mid * .62}px"><b style="background:#eceded;color:#131415;padding:${14 * U}px ${30 * U}px;font-weight:700;font-stretch:90%">Download for Windows</b><span class="mono" style="font-size:${fs.label * 1.2}px;color:#eceded">github.com/jeelnadaa/null</span></p>`, n), ST.x, ly + lh + 40 * U + fs.mid * 1.6, ST.w);
+  scenes.end.l3 = place(el(`<p class="abs mono" style="font-size:${fs.label}px">Everything in this film was made by null on one laptop.</p>`, n), ST.x, SHAPE === 'portrait' ? H * .74 : H - 120 * U, ST.w); }
+
+// ------------------------------------------------------------------ the punched roll: the score you can see
+const roll = $('#roll'); roll.width = ROLL.w; roll.height = H; place(roll, ROLL.x, 0, ROLL.w, H);
+const READER = H * .62, SPEED = 230 * U; // px per second the roll moves
+function drawRoll(t) {
+  const g = roll.getContext('2d'), w = ROLL.w, colW = (w - 16 * U) / 11; g.clearRect(0, 0, w, H);
+  g.fillStyle = '#e4e1d8'; g.fillRect(0, 0, w, H);  // card
+  g.fillStyle = 'rgba(0,0,0,.08)'; for (let y = (-(t * SPEED) % (60 * U)); y < H; y += 60 * U) g.fillRect(0, y, w, 1); // card joins
+  for (const nt of TL.notes) {
+    const y = READER + (nt.t - t) * SPEED; if (y < -20 || y > H + 20) continue;
+    const x = 8 * U + (nt.c + .5) * colW, r = Math.max(2.2, colW * (nt.k === 'bass' ? .44 : .34)), past = y <= READER;
+    g.beginPath(); g.ellipse(x, y, r, nt.k === 'bass' ? r * 1.8 : r, 0, 0, 7);
+    const lit = clamp(1 - (READER - y) / (SPEED * .35)); g.fillStyle = past ? (lit > 0 ? DL[nt.c % 5] : '#131415') : '#131415'; g.fill();
+  }
+  g.fillStyle = '#131415'; g.fillRect(0, READER - 1.5 * U, w, 3 * U); // the reader
+}
+
+// ------------------------------------------------------------------ warp threads plucked by the roll
+const warp = $('#warp'); warp.width = W; warp.height = H;
+const LANES = Math.min(512, Math.round(W / (12 * U))), pl = new Float32Array(512);
+function drawWarp(t, alpha) {
+  pl.fill(0);
+  for (const nt of TL.notes) { const dt = t - nt.t; if (dt < 0 || dt > 1.4) continue; const lane = Math.round((nt.c + .5) / 11 * LANES * .8 + LANES * .1 + ((nt.t * 7) % 3)); const a = nt.v * Math.exp(-dt * 5) * Math.sin(dt * 46); for (let k = -1; k <= 1; k++) pl[(lane + k + 512) % 512] += a * (k ? .5 : 1) * 1.25; }
+  theLoom().draw(warp, { from: 0, to: 0, band: .00001, warp: C.warp, dye: rgb(DY.image), bare: LANES, bareAlpha: (SHAPE === 'portrait' ? .7 : .52) * alpha, pluck: pl });
+}
+
+// ------------------------------------------------------------------ the camera: one unbroken move down the warp
+const camPos = (t) => { let k = 0; for (let i = 1; i < starts.length; i++) { const s = starts[i], f = inout((t - (s - .3)) / .55); k += f; } return k; };
+function render(t) {
+  const k = camPos(t), cur = Math.min(order.length - 1, Math.round(k)), drift = t * 10 * U;
+  $('#bg').style.backgroundPosition = `0 ${-(k * H + drift) * .6}px`;
+  drawWarp(t, t >= S.climax && t < S.end ? .35 : 1); drawRoll(t);
+  for (const [name, sc] of Object.entries(scenes)) {
+    const off = sc.idx - k; const vis = Math.abs(off) < .999; sc.n.style.visibility = vis ? 'visible' : 'hidden'; if (!vis) continue;
+    sc.n.style.transform = `translateY(${off * H - (t - starts[sc.idx]) * (SHAPE === 'portrait' ? 18 : 9) * U}px)` + (SHAPE === 'portrait' && name === 'voice' ? ` scale(${1 + .07 * ease((t - starts[sc.idx]) / 7)})` : '') + (name === 'climax' ? ` scale(${1.25 - .25 * ease((t - S.climax) / 3.4)})` : '');
+    const lt = Math.max(0, t - starts[sc.idx]); DRAW[name]?.(lt, t, sc);
+  }
+}
+const COUNTS = [0, 10, 18, 30, 48, 76, 120, 190, 300];
+const DRAW = {
+  mark: (lt, t, s) => { const b = 2.6 + clamp(lt / 3.5) * 5.4, k = Math.min(7, Math.floor(b)), f = b - k, real = clamp((lt - 3.4) / .5); const CT = [0, 12, 20, 30, 44, 64, 92, 130, 190];
+    weavePic(s.cv, s.src, CT[k], CT[k + 1], lt >= 3.5 ? 1 : ease(f), lt < 3.5 ? (f * 9) % 1 : -1, real, DL[k % 5]); },
+  title: (lt, t, s) => { const lit = SHAPE === 'portrait'; weaveText(s.c1, s.m1, lt / 1.6, DY.image, 4.4 * U, true, lit); weaveText(s.c2, s.m2, (lt - 2) / 1.6, DY.video, 4.4 * U, true, lit); },
+  name: (lt, t, s) => { weaveText(s.cv, s.m, lt / .9, DY.audio, 5.2 * U); words(s.line, s.list, t, S.name + .7); },
+  picture: (lt, t, s) => { typeOn($('.t', s.prompt), 'A round loaf of bread on a linen cloth, kitchen window light', lt / .95);
+    const p = clamp((lt - 1) / 4), b = p * 8, k = Math.min(7, Math.floor(b)), f = b - k;
+    weavePic(s.cv, pics.bread, COUNTS[k], COUNTS[k + 1], p >= 1 ? 1 : ease(f), p > 0 && p < 1 ? (f * 7) % 1 : -1, clamp((lt - 4.85) / .3));
+    s.bar.style.setProperty('--x', p); $('i', s.bar).style.transform = `scaleX(${Math.min(p, p >= 1 ? 1 : .995)})`; $('b', s.bar).style.left = `${p * 100}%`; $('b', s.bar).style.opacity = p > 0 && p < 1 ? 1 : 0;
+    s.say.innerHTML = p <= 0 ? 'Waiting to start' : p >= 1 ? 'Done.' : `Weaving the image,<br>${k + 1} of 8 steps`; },
+  edit: (lt, t, s) => { typeOn($('.t', s.prompt), 'Change the fabric to violet velvet, keep everything else the same', lt / .9);
+    const p = clamp((lt - 1) / 1.1), rows = 10; weavePic(s.cv, pics['chair-violet'], 0, 80, p >= 1 ? 1 : Math.floor(p * rows) / rows, p > 0 && p < 1 ? (p * rows) % 1 : -1, 1, DY.language, 1 / rows); s.head.style.opacity = clamp((lt - 1.2) * 3); },
+  video: (lt, t, s) => { typeOn($('.t', s.prompt), 'Waves move slowly around the rock, the light turns', lt / .8);
+    const fr = frames[Math.floor(Math.max(0, lt - .2) * 24) % frames.length], p = clamp((lt - .2) / 1.2), rows = 8;
+    if (p < 1) weavePic(s.cv, fr, 0, 150, Math.floor(p * rows) / rows, (p * rows) % 1, .6, DY.video, 1 / rows); else { const g = s.cv.getContext('2d'); g.drawImage(fr, 0, 0, s.cv.width, s.cv.height); } },
+  voice: (lt, t, s) => { const v = TL.voice, vt = t - v.t, dur = waves['lamp-voice'].seconds, k = clamp(vt / dur), lit = Math.round(k * s.threads.length);
+    s.threads.forEach((n, i) => { const on = i < lit, near = Math.exp(-Math.abs(i - lit) / 5); n.style.background = on ? DY.audio : '#4a4e52'; n.style.transform = `scaleY(${1 + (on ? .1 + .25 * near : .03) * Math.sin(t * 15 + i * .9)}) translateX(${near * 6 * U * Math.sin(t * 40 + i)}px)`; });
+    const first = v.words.slice(0, 9), second = v.words.slice(9); words(s.cap, vt < 4.4 ? first : second, t, v.t + (vt < 4.4 ? 0 : 0)); },
+  three: (lt) => three.draw(lt),
+  router: (lt, t, s) => { s.rows.forEach((r, i) => { const li = lt - i * .5; r.style.opacity = clamp(li * 7); r.style.transform = `translateX(${(1 - spring(li * 2.2)) * -40 * U}px)`; }); },
+  bars: (lt, t, s) => { const p = Math.min(.985, ease(lt / 2.2) * .9 + .04); const ST4 = ['Points', 'Thread', 'Clay', 'Material'];
+    s.rows.forEach((r) => { $('.bar i', r).style.transform = `scaleX(${p})`; $('.bar b', r).style.left = `${p * 100}%`; const v = $('.v', r);
+      v.textContent = r.dataset.k === 'image' ? `${Math.min(8, Math.floor(p * 8) + 1)} of 8 steps` : r.dataset.k === 'video' ? `about ${Math.max(1, Math.round(5 * (1 - p)))} min left` : `${ST4[Math.min(3, Math.floor(p * 4))]}, stage ${Math.min(4, Math.floor(p * 4) + 1)} of 4`; }); },
+  private: (lt, t, s) => { [...s.svg.querySelectorAll('[pathLength]')].forEach((pth, i) => pth.setAttribute('stroke-dashoffset', String(1 - ease((lt - .1 - (i >> 1) * .12) / .9))));
+    [...s.vows.children].forEach((v, i) => { v.style.opacity = clamp((lt - 1.1 - i * .5) * 5); }); s.head.style.opacity = clamp(lt * 4); },
+  climax: (lt, t, s) => { s.tiles.forEach((tl, i) => { const p = clamp((lt - tl.d * 1.6) / 1.0); weavePic(tl.cv, tl.im, 6, 90, ease(p), p > 0 && p < 1 ? (p * 9) % 1 : -1, clamp((p - .8) * 5), DL[i % 5]); });
+    const seq = ['Pictures.', 'Video.', 'Sound.', 'Speech.', '3D.', 'Words.', 'One loom.']; const i = Math.min(6, Math.floor(lt / .5)); s.wd.textContent = seq[i]; s.wd.style.color = i < 6 ? DL[[0, 1, 2, 2, 3, 4][i]] : '#eceded'; },
+  end: (lt, t, s) => { weavePic(s.cv, s.src, 20, 260, ease(lt / .55), lt < .55 ? (lt * 14) % 1 : -1, clamp((lt - .5) / .4), DY.image);
+    s.l1.style.opacity = clamp((lt - .5) * 4); s.l2.style.opacity = clamp((lt - .8) * 4); s.l3.style.opacity = clamp((lt - 1.1) * 4); },
+};
+
+await three.ready;
+window.render = render;
+render(0);
+window.READY = true;
+</script>
+</body>
+</html>

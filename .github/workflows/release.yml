@@ -9,7 +9,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "design/**", "docs/**"]
+    paths-ignore: ["**.md", "design/**", "docs/**", "site/**", "video/**"]
   workflow_dispatch:
     inputs:
       bump:

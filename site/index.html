@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark'; } catch {}</script>
+<title>null: pictures, video, sound and 3D, woven on your own graphics card</title>
+<meta name="description" content="null is a desktop app that makes pictures, video, sound, speech, 3D models and text on your own graphics card. You describe something and watch it being woven. Nothing leaves your computer.">
+<link rel="canonical" href="https://jeelnadaa.github.io/null/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="null: made here, thread by thread">
+<meta property="og:description" content="Pictures, video, sound, speech, 3D and text, woven on your own graphics card. Nothing leaves your computer.">
+<meta property="og:url" content="https://jeelnadaa.github.io/null/">
+<meta property="og:image" content="https://jeelnadaa.github.io/null/og.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The words 'Made here. Thread by thread.' woven in cloth, beside the null logo">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9eaea">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131415">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preload" href="fonts/special-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/martian-mono.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"null","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11, macOS 13 or newer, Linux","softwareVersion":"0.2.0","description":"A desktop app that makes pictures, video, sound, speech, 3D models and text on your own graphics card.","downloadUrl":"https://github.com/jeelnadaa/null/releases/latest"}</script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<!-- The five dyed threads that run down the whole page. The shuttle on them is the reading position. -->
+<div class="selvedge-spine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b class="spine-shuttle"></b></div>
+
+<header class="top" id="top">
+  <a class="brand" href="#main" aria-label="null, back to the top">
+    <svg class="lockup" viewBox="0 0 260 76" aria-hidden="true"><g transform="scale(1.1875)" class="mark"><path class="t" style="--k:var(--image)" d="M5.24 48.72L10.32 43.63"/><path class="t" style="--k:var(--image)" d="M18.94 35.02L48.72 5.24"/><path class="t" style="--k:var(--video)" d="M7.45 51.53L38.63 20.35"/><path class="t" style="--k:var(--video)" d="M46.7 12.28L51.53 7.45"/><path class="t" style="--k:var(--audio)" d="M9.66 54.34L14.61 49.39"/><path class="t" style="--k:var(--audio)" d="M22.52 41.48L54.34 9.66"/><path class="t" style="--k:var(--d3)" d="M12.47 56.55L43.65 25.37"/><path class="t" style="--k:var(--d3)" d="M51.72 17.3L56.55 12.47"/><path class="t" style="--k:var(--language)" d="M15.28 58.76L20.37 53.68"/><path class="t" style="--k:var(--language)" d="M28.98 45.06L58.76 15.28"/><path class="r" d="M11.73 43.89A23.5 23.5 0 0 1 40.51 10.09L33.06 17.54A14.5 14.5 0 0 0 18.45 37.17Z"/><path class="r" d="M53.91 23.49A23.5 23.5 0 0 1 20.11 52.27L26.83 45.55A14.5 14.5 0 0 0 46.46 30.94Z"/><path class="r" d="M44.94 12.38A23.5 23.5 0 0 1 46.85 13.79L40.44 20.21A14.5 14.5 0 0 0 38.35 18.97Z"/><path class="r" d="M50.21 17.15A23.5 23.5 0 0 1 51.62 19.06L45.03 25.65A14.5 14.5 0 0 0 43.79 23.56Z"/><path class="r" d="M14.57 47.77A23.5 23.5 0 0 0 16.23 49.43L22.61 43.05A14.5 14.5 0 0 1 20.95 41.39Z"/></g><g transform="translate(94 0)" class="word"><path d="M13.4 24V43.1"/><path d="M13.4 52.1V72"/><path d="M7.2 30.2H26.8A13.4 13.4 0 0 1 40.2 43.6V72"/><path d="M86.8 24V72"/><path d="M93 65.8H73.4A13.4 13.4 0 0 1 60 52.4V52.1"/><path d="M60 24V43.1"/><path d="M106.4 4V43.1"/><path d="M106.4 52.1V72"/><path d="M130 4V72"/><g class="weft"><path d="M0 47.6H31.8"/><path d="M48.6 47.6H78.4"/><path d="M95.2 47.6H121.6"/><path d="M138.4 47.6H146.4"/></g></g></svg>
+  </a>
+  <nav class="nav" aria-label="Sections">
+    <ul>
+      <li><a href="#weave">Watch it weave</a></li>
+      <li><a href="#makes">What it makes</a></li>
+      <li><a href="#models">Models</a></li>
+      <li><a href="#private">Private</a></li>
+      <li><a href="#get">Get it</a></li>
+    </ul>
+    <i class="nav-thread" aria-hidden="true"></i>
+  </nav>
+  <div class="top-tools">
+    <button class="tool" id="sound" type="button" aria-pressed="false" aria-label="Sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s-off" d="M3 12h18"/><path class="s-on" d="M4 12c2-6 3 6 5 0s3-8 5 0 3 6 5 0"/></svg>
+      <span class="tip" aria-hidden="true">Sound off</span>
+    </button>
+    <button class="tool" id="theme" type="button" aria-label="Switch to dark colours">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path class="half" d="M12 5a7 7 0 0 1 0 14Z"/></svg>
+      <span class="tip" aria-hidden="true">Dark colours</span>
+    </button>
+    <a class="btn small get-btn" href="#get" data-os-label>Download</a>
+    <button class="tool menu-btn" type="button" aria-label="Menu" aria-expanded="false" aria-controls="drawer">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16"/></svg>
+    </button>
+  </div>
+  <div class="progress" aria-hidden="true"><i></i></div>
+</header>
+
+<dialog class="drawer" id="drawer" aria-label="Menu" closedby="any">
+  <div class="drawer-panel">
+    <button class="tool drawer-close" type="button" aria-label="Close menu" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <ul>
+      <li><a href="#weave">Watch it weave</a></li>
+      <li><a href="#makes">What it makes</a></li>
+      <li><a href="#models">Models</a></li>
+      <li><a href="#private">Private</a></li>
+      <li><a href="#get">Get it</a></li>
+      <li><a href="#faq">Questions</a></li>
+    </ul>
+  </div>
+</dialog>
+
+<main id="main" tabindex="-1">
+
+<!-- ============================================================ HERO -->
+<section class="hero" aria-labelledby="hero-title">
+  <canvas class="hero-loom" aria-hidden="true"></canvas>
+  <div class="hero-in">
+    <p class="eyebrow mono">null 0.2.0 · a desktop app</p>
+    <h1 id="hero-title" class="hero-title"><span class="ht-line">Made here.</span> <span class="ht-line">Thread by thread.</span></h1>
+    <p class="hero-sub">null makes pictures, video, sound, speech, 3D models and text on your own graphics card, in one desktop app. Describe something and watch it being woven. Nothing leaves your computer.</p>
+    <div class="cta-row">
+      <a class="btn big magnetic" href="https://github.com/jeelnadaa/null/releases/latest" data-os-label="long">Download null</a>
+      <a class="btn quiet big" href="#weave">Watch it weave</a>
+    </div>
+    <p class="reassure mono">No accounts · No telemetry · No cloud</p>
+  </div>
+  <p class="pluck-hint mono" aria-hidden="true">Run your pointer across the threads</p>
+  <ul class="dyes" aria-label="The five kinds of work, each with its own thread colour">
+    <li class="k-image">Pictures</li><li class="k-video">Video</li><li class="k-audio">Sound</li><li class="k-3d">3D</li><li class="k-language">Words</li>
+  </ul>
+</section>
+
+<!-- ============================================================ WATCH IT WEAVE (pinned, scrubbed) -->
+<section class="weave" id="weave" aria-labelledby="weave-title">
+  <h2 id="weave-title" class="woven-title" data-weave>Watch it weave</h2>
+  <div class="weave-track">
+    <div class="weave-stage">
+      <figure class="stage-frame k-image">
+        <div class="stage-cloth">
+          <img src="media/bread.webp" width="1024" height="1024" alt="A round loaf of bread on a linen cloth, in kitchen window light. Made by null." loading="lazy" decoding="async">
+          <canvas aria-hidden="true"></canvas>
+        </div>
+        <figcaption class="selvedge-tag k-image"><b>Image</b><span class="mono">Z-Image Turbo · seed 51410 · 1024 × 1024 · 25 s · Apache 2.0</span></figcaption>
+        <div class="wbar" role="progressbar" aria-label="Weaving the image" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" aria-valuetext="Step 0 of 8">
+          <div class="wbar-track"><i class="wbar-cloth"></i><b class="wbar-shuttle"></b></div>
+          <p class="wbar-text"><span class="wbar-say">Waiting to start</span><span class="mono wbar-left"></span></p>
+        </div>
+      </figure>
+    </div>
+    <div class="weave-steps">
+      <ol>
+        <li class="wstep" data-step="0">
+          <span class="mono n">01</span>
+          <h3>You describe it.</h3>
+          <p class="prompt-chip"><span class="mono">You</span><q data-type>A round loaf of bread on a linen cloth, kitchen window light</q></p>
+        </li>
+        <li class="wstep" data-step="1">
+          <span class="mono n">02</span>
+          <h3>Every step is real.</h3>
+          <p>The cloth gets finer each time the engine finishes a step. Steps, live pictures and time left come from the engine itself. Nothing on the bar is guessed.</p>
+        </li>
+        <li class="wstep" data-step="2">
+          <span class="mono n">03</span>
+          <h3>Then it is only the picture.</h3>
+          <p>It is saved on your own disk with its model, seed, size, time and licence, so you can make it again or change one part of it.</p>
+        </li>
+      </ol>
+      <p class="fine mono">A replay of a real job: 25 s on a laptop with an RTX 3070 Ti (8 GB).</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ THE BOLT (horizontal, scrubbed) -->
+<section class="bolt" id="makes" aria-labelledby="bolt-title">
+  <div class="bolt-pin">
+    <div class="bolt-head">
+      <h2 id="bolt-title" class="woven-title" data-weave>Pictures</h2>
+      <p>Make, edit with words, upscale four times, cut out the background. Every picture here was made by null on one laptop. Hover to see the threads.</p>
+    </div>
+    <ul class="bolt-row" aria-label="Pictures made by null">
+      <li class="bolt-item tall"><img src="media/kettle.webp" width="768" height="768" alt="A copper kettle on a stone step, morning frost" loading="lazy" decoding="async"><span class="mono">A copper kettle on a stone step, morning frost, soft light · 42 s</span></li>
+      <li class="bolt-item"><img src="media/greenhouse.webp" width="768" height="768" alt="A small greenhouse at dusk with lamps on inside, fog outside" loading="lazy" decoding="async"><span class="mono">A small greenhouse at dusk, lamps on inside, wet glass, fog outside · 33 s</span></li>
+      <li class="bolt-item wide"><img src="media/lighthouse.webp" width="1360" height="768" alt="A lighthouse on a bare rock, grey morning" loading="lazy" decoding="async"><span class="mono">A lighthouse on a bare rock, grey morning, widescreen · 15 s</span></li>
+      <li class="bolt-item"><img src="media/telescope.webp" width="768" height="768" alt="An old brass telescope on a wooden table in a dark room" loading="lazy" decoding="async"><span class="mono">An old brass telescope on a wooden table, side light, dark room · 30 s</span></li>
+      <li class="bolt-item tall"><img src="media/fern.webp" width="768" height="768" alt="A fern" loading="lazy" decoding="async"><span class="mono">a fern · 46 s</span></li>
+      <li class="bolt-item"><img src="media/books.webp" width="768" height="768" alt="A stack of old books tied with red string" loading="lazy" decoding="async"><span class="mono">A stack of old books tied with red string · 23 s</span></li>
+      <li class="bolt-item"><img src="media/boat.webp" width="768" height="768" alt="A small wooden boat pulled up on a pebble beach" loading="lazy" decoding="async"><span class="mono">A small wooden boat pulled up on a pebble beach, soft grey morning · upscaled to 4096 × 4096</span></li>
+      <li class="bolt-item tall"><img src="media/pear.webp" width="768" height="768" alt="A pear" loading="lazy" decoding="async"><span class="mono">a pear</span></li>
+      <li class="bolt-item"><img src="media/bottle.webp" width="768" height="768" alt="A green glass bottle on a window sill" loading="lazy" decoding="async"><span class="mono">A green glass bottle on a window sill · 21 s</span></li>
+      <li class="bolt-item cups"><img src="media/cup-blue.webp" width="640" height="640" alt="A blue cup" loading="lazy" decoding="async"><img src="media/cup-yellow.webp" width="640" height="640" alt="A yellow cup" loading="lazy" decoding="async"><img src="media/cup-green.webp" width="640" height="640" alt="A green cup" loading="lazy" decoding="async"><span class="mono">a blue cup · a yellow cup · a green cup</span></li>
+    </ul>
+    <div class="bolt-meter mono" aria-hidden="true"><span>Z-Image Turbo · Real-ESRGAN</span><i><b></b></i></div>
+  </div>
+</section>
+
+<!-- ============================================================ EDIT WITH WORDS -->
+<section class="edit k-image" aria-labelledby="edit-title">
+  <div class="edit-text">
+    <p class="kicker mono">Pictures · edit with words</p>
+    <h2 id="edit-title" class="display">Only the part you name changes.</h2>
+    <p class="prompt-chip"><span class="mono">You</span><q>Change the fabric to violet velvet, keep everything else the same</q></p>
+    <p class="fine mono">FLUX.2 Klein 4B · 33 s · Apache 2.0</p>
+  </div>
+  <figure class="compare" style="--x: 50%">
+    <img class="after" src="media/chair-violet.webp" width="768" height="768" alt="The armchair after the edit, in violet velvet" loading="lazy" decoding="async">
+    <img class="before" src="media/chair-teal.webp" width="768" height="768" alt="The armchair before the edit, in teal fabric" loading="lazy" decoding="async">
+    <span class="seam" aria-hidden="true"><b></b></span>
+    <span class="tag l mono" aria-hidden="true">Before</span><span class="tag r mono" aria-hidden="true">After</span>
+    <label class="vh" for="compare-range">Before and after: move to compare</label>
+    <input id="compare-range" class="bead" type="range" min="0" max="100" value="50" step="1">
+  </figure>
+</section>
+
+<!-- ============================================================ VIDEO -->
+<section class="video k-video" aria-labelledby="video-title">
+  <div class="video-frames">
+    <figure class="vclip">
+      <video src="media/lighthouse.mp4" width="832" height="480" muted loop playsinline preload="none" poster="media/lighthouse.webp" aria-label="Video made by null: waves move slowly around a lighthouse rock while the light turns"></video>
+      <canvas class="rows" aria-hidden="true"></canvas>
+      <figcaption class="selvedge-tag k-video"><b>Video</b><span class="mono">Wan 2.2 TI2V 5B · from the lighthouse picture · 832 × 480 · Apache 2.0</span></figcaption>
+    </figure>
+    <figure class="vclip offset">
+      <video src="media/waves.mp4" width="832" height="480" muted loop playsinline preload="none" aria-label="Video made by null from words: slow waves rolling onto a dark sand beach at sunrise"></video>
+      <canvas class="rows" aria-hidden="true"></canvas>
+      <figcaption class="selvedge-tag k-video"><b>Video</b><span class="mono">From words · Wan 2.2 TI2V 5B · 832 × 480</span></figcaption>
+    </figure>
+  </div>
+  <div class="video-text">
+    <p class="kicker mono">Video</p>
+    <h2 id="video-title" class="display">Frames arrive row by row.</h2>
+    <p>Make a clip from words or from a picture, change one you already have, or smooth its motion. Each frame is woven in as the engine finishes it.</p>
+    <p class="prompt-chip"><span class="mono">You</span><q>Waves move slowly around the rock, the light turns</q></p>
+    <button class="btn quiet" type="button" id="video-toggle" aria-pressed="true">Pause the clips</button>
+  </div>
+</section>
+
+<!-- ============================================================ SOUND -->
+<section class="sound k-audio" aria-labelledby="sound-title">
+  <div class="sound-head">
+    <p class="kicker mono">Sound</p>
+    <h2 id="sound-title" class="display">Each thread is a moment of sound.</h2>
+    <p>Speech in many voices, songs with real singing, music, sound effects, and speech written down with subtitles. Change one sentence and only that sentence is spoken again.</p>
+  </div>
+  <ul class="tracks">
+    <li class="track" data-src="media/lamp-voice.mp3" data-wave="lamp-voice">
+      <button class="play" type="button" aria-label="Play the spoken line"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <div class="strings" aria-hidden="true"></div>
+      <p><q>The lamp has been lit every night since 1891. Nobody remembers who lit it first.</q><span class="mono">Speech · Qwen3-TTS · 6.8 s · Apache 2.0</span></p>
+    </li>
+    <li class="track" data-src="media/strings-loop.mp3" data-wave="strings-loop">
+      <button class="play" type="button" aria-label="Play the music"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <div class="strings" aria-hidden="true"></div>
+      <p><q>Calm plucked string loop, nylon guitar and harp, warm room, slow, 20 seconds</q><span class="mono">Music · ACE-Step 1.5 · 20 s · MIT</span></p>
+    </li>
+    <li class="track" data-src="media/rain.mp3" data-wave="rain">
+      <button class="play" type="button" aria-label="Play the sound effect"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p" d="M8 5v14l11-7z"/><path class="s" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+      <div class="strings" aria-hidden="true"></div>
+      <p><q>Rain on a tin roof, distant thunder</q><span class="mono">Sound effect · Stable Audio 3 · 8 s · Stability Community</span></p>
+    </li>
+  </ul>
+</section>
+
+<!-- ============================================================ 3D -->
+<section class="three k-3d" aria-labelledby="three-title">
+  <div class="three-pin">
+    <div class="three-text">
+      <p class="kicker mono">3D</p>
+      <h2 id="three-title" class="display">From one picture to a model you can turn.</h2>
+      <p>A textured GLB from a single picture, and changes to it in words. It is wound like a bobbin: points, then thread, then clay, then material.</p>
+      <ol class="stages mono" aria-label="How the model is built">
+        <li data-s="0">Points</li><li data-s="1">Thread</li><li data-s="2">Clay</li><li data-s="3">Material</li>
+      </ol>
+      <figure class="source"><img src="media/train.webp" width="768" height="768" alt="The picture the model was made from: a red wooden toy train on a white table" loading="lazy" decoding="async"><figcaption class="mono">The picture it came from · Z-Image Turbo · 13 s</figcaption></figure>
+    </div>
+    <figure class="viewer">
+      <canvas class="viewer-canvas" tabindex="0" aria-label="The toy train as a 3D model made by null. Drag, or use the arrow keys, to turn it." role="img"></canvas>
+      <figcaption class="selvedge-tag k-3d"><b>3D</b><span class="mono">TRELLIS.2 · GLB with materials · 99 s · MIT, DINOv3 encoder</span></figcaption>
+      <div class="viewer-tools">
+        <button class="btn quiet small" type="button" data-turn="-1" aria-label="Turn left">◀</button>
+        <button class="btn quiet small" type="button" data-turn="0">Reset</button>
+        <button class="btn quiet small" type="button" data-turn="1" aria-label="Turn right">▶</button>
+      </div>
+      <p class="viewer-fallback mono" hidden>This browser has no 3D surface, so here is the picture it was made from.</p>
+    </figure>
+  </div>
+</section>
+
+<!-- ============================================================ WORDS: live router -->
+<section class="words k-language" aria-labelledby="words-title">
+  <div class="words-in">
+    <p class="kicker mono">Words, and which model does what</p>
+    <h2 id="words-title" class="display">Describe it. null picks the loom.</h2>
+    <p>Questions, writing, changes to a text and descriptions of pictures. And for everything else, it reads your words and sends them to the right kind of work. This box runs the same rules as the app.</p>
+    <form class="composer" id="router" autocomplete="off">
+      <label for="router-input" class="vh">Describe something</label>
+      <div class="composer-box">
+        <input id="router-input" type="text" placeholder="A reading room in morning light…" spellcheck="false">
+      </div>
+      <p class="route" aria-live="polite"><i class="route-dye" aria-hidden="true"></i><b class="route-label">Make an image</b><span class="mono route-model">Z-Image Turbo</span><span class="mono route-time">about 18 s</span></p>
+      <div class="tries" role="group" aria-label="Try one">
+        <button type="button" class="chip">Remove the background</button>
+        <button type="button" class="chip">Say: welcome home, in a warm voice</button>
+        <button type="button" class="chip">A short song about rain, with lyrics</button>
+        <button type="button" class="chip">Make it 3D</button>
+        <button type="button" class="chip">Why is the sky blue?</button>
+        <button type="button" class="chip">Make a video of fog rolling over a lake</button>
+      </div>
+    </form>
+    <p class="fine mono">Usual times are the app's own estimates for this laptop's card. In the app, an attached picture, video or sound changes the choice too.</p>
+  </div>
+</section>
+
+<!-- ============================================================ DICTATION -->
+<section class="dict k-audio" aria-labelledby="dict-title">
+  <div class="dict-key">
+    <button class="hold" type="button" id="hold" aria-describedby="hold-help">
+      <span class="keys mono"><kbd>Ctrl</kbd><kbd>Win</kbd></span>
+      <span class="hold-say">Hold to listen</span>
+      <i class="hold-fill" aria-hidden="true"></i>
+    </button>
+    <p id="hold-help" class="fine mono">Hold the button (or Space while it is focused). It plays a sentence null spoke with Kokoro and writes it as it hears it.</p>
+  </div>
+  <div class="dict-text">
+    <p class="kicker mono">Dictation</p>
+    <h2 id="dict-title" class="display">Hold a key in any app. Speak. Let go.</h2>
+    <p class="heard" aria-live="polite"><span class="soft">Your words appear here.</span></p>
+    <dl class="dict-nums">
+      <div><dt class="mono">Spoken sentence to text in your app</dt><dd><span class="count" data-to="0.2" data-dp="1">0.2</span> s</dd></div>
+      <div><dt class="mono">Cleaned up</dt><dd><span class="count" data-to="0.9" data-dp="1">0.9</span> s</dd></div>
+    </dl>
+    <p>It runs on the processor, so it never waits for the graphics card, even while a video is being made.</p>
+  </div>
+</section>
+
+<!-- ============================================================ REAL BARS -->
+<section class="bars" aria-labelledby="bars-title">
+  <h2 id="bars-title" class="woven-title" data-weave>Every wait has a real bar</h2>
+  <div class="bars-grid">
+    <div class="bar-demo k-image" data-kind="exact">
+      <p class="bar-name"><b>Exact</b><span class="mono">steps the engine reports</span></p>
+      <div class="wbar"><div class="wbar-track"><i class="wbar-cloth"></i><b class="wbar-shuttle"></b></div></div>
+      <p class="bar-say mono"><span class="v">5 of 8 steps</span></p>
+    </div>
+    <div class="bar-demo k-video" data-kind="estimate">
+      <p class="bar-name"><b>Estimated</b><span class="mono">striped, and it says "about"</span></p>
+      <div class="wbar est"><div class="wbar-track"><i class="wbar-cloth"></i><b class="wbar-shuttle"></b></div></div>
+      <p class="bar-say mono"><span class="v">about 3 min left</span></p>
+    </div>
+    <div class="bar-demo k-3d" data-kind="staged">
+      <p class="bar-name"><b>Staged</b><span class="mono">one part per real stage</span></p>
+      <div class="wbar staged"><div class="wbar-track"><i></i><i></i><i></i><i></i></div></div>
+      <p class="bar-say mono"><span class="v">Clay, stage 3 of 4</span></p>
+    </div>
+  </div>
+  <p class="bars-note">A bar never moves backwards, and it is never full while the job runs. These are drawn the way the app draws them.</p>
+
+  <div class="speeds">
+    <h3 class="speeds-title">How fast is it?</h3>
+    <p class="fine mono">Measured on a laptop with an RTX 3070 Ti (8 GB) and 16 GB of memory, with nothing else using the card.</p>
+    <dl>
+      <div class="k-image"><dt>Picture, 1024 × 1024</dt><dd><span class="count" data-to="15">15</span> to <span class="count" data-to="30">30</span> s</dd></div>
+      <div class="k-image"><dt>Edit a picture</dt><dd><span class="count" data-to="33">33</span> s</dd></div>
+      <div class="k-3d"><dt>Picture to 3D model</dt><dd><span class="count" data-to="2">2</span> min</dd></div>
+      <div class="k-video"><dt>Two seconds of video</dt><dd><span class="count" data-to="5">5</span> min</dd></div>
+      <div class="k-audio"><dt>Spoken sentence to text in your app</dt><dd><span class="count" data-to="0.2" data-dp="1">0.2</span> s</dd></div>
+    </dl>
+  </div>
+</section>
+
+<!-- ============================================================ MODELS: punched cards -->
+<section class="models" id="models" aria-labelledby="models-title">
+  <div class="models-head">
+    <h2 id="models-title" class="display perforated" data-perforate>Every model is a card.</h2>
+    <p>null ships without models and engines. Each model has its own pattern, and says what it is good at, how big it is and what its licence allows. Nothing downloads until you click, and you see the size first.</p>
+    <p class="mono model-count"><span class="count" data-to="61">61</span> models in the list · <span class="count" data-to="12">12</span> to start with</p>
+  </div>
+  <div class="reader" aria-hidden="true"><i></i></div>
+  <ol class="cards" id="cards" aria-label="Models to start with"></ol>
+  <details class="all-models">
+    <summary><span>See all 61 models</span></summary>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="All models">
+      <table>
+        <caption class="vh">Every model null can download, with what it does, its size and its licence</caption>
+        <thead><tr><th scope="col">Model</th><th scope="col">Kind</th><th scope="col">What it is good at</th><th scope="col">Size</th><th scope="col">Licence</th></tr></thead>
+        <tbody id="all-models"></tbody>
+      </table>
+    </div>
+  </details>
+</section>
+
+<!-- ============================================================ PIPELINES -->
+<section class="pipes" aria-labelledby="pipes-title">
+  <div class="pipes-head">
+    <p class="kicker mono">Pipelines</p>
+    <h2 id="pipes-title" class="display">One thread through every step.</h2>
+    <p>Chain steps, such as words to picture to cut-out to 3D model, with points where it waits for your approval and a rerun from any step. Ten come built in.</p>
+  </div>
+  <ol class="pipe">
+    <li class="node k-language"><span class="mono">Words</span><div class="node-view words-node"><q>A small ceramic teapot, plain light background</q></div></li>
+    <li class="node k-image"><span class="mono">Picture · Z-Image Turbo</span><div class="node-view"><img src="media/teapot.webp" width="768" height="768" alt="A small ceramic teapot, made by null" loading="lazy" decoding="async"></div></li>
+    <li class="node k-image"><span class="mono">Cut-out · BiRefNet v2</span><div class="node-view checker"><img src="media/teapot-cut.webp" width="768" height="768" alt="The same teapot with its background removed" loading="lazy" decoding="async"></div></li>
+    <li class="node k-3d"><span class="mono">3D model · TRELLIS.2</span><div class="node-view bobbin" aria-label="A 3D model, wound like a bobbin" role="img"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></li>
+  </ol>
+  <svg class="pipe-thread" viewBox="0 0 1000 40" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M0 20 C 120 0, 160 40, 250 20 S 400 0, 500 20 S 650 40, 750 20 S 900 0, 1000 20"/></svg>
+</section>
+
+<!-- ============================================================ PRIVATE -->
+<section class="private" id="private" aria-labelledby="private-title">
+  <div class="private-mark" aria-hidden="true">
+    <svg viewBox="0 0 64 64"><g class="ring"><path d="M11.73 43.89A23.5 23.5 0 0 1 40.51 10.09L33.06 17.54A14.5 14.5 0 0 0 18.45 37.17Z"/><path d="M53.91 23.49A23.5 23.5 0 0 1 20.11 52.27L26.83 45.55A14.5 14.5 0 0 0 46.46 30.94Z"/><path d="M44.94 12.38A23.5 23.5 0 0 1 46.85 13.79L40.44 20.21A14.5 14.5 0 0 0 38.35 18.97Z"/><path d="M50.21 17.15A23.5 23.5 0 0 1 51.62 19.06L45.03 25.65A14.5 14.5 0 0 0 43.79 23.56Z"/><path d="M14.57 47.77A23.5 23.5 0 0 0 16.23 49.43L22.61 43.05A14.5 14.5 0 0 1 20.95 41.39Z"/></g><g class="pull"><path pathLength="1" style="--k:var(--image)" d="M5.24 48.72L10.32 43.63"/><path pathLength="1" style="--k:var(--image)" d="M18.94 35.02L48.72 5.24"/><path pathLength="1" style="--k:var(--video)" d="M7.45 51.53L38.63 20.35"/><path pathLength="1" style="--k:var(--video)" d="M46.7 12.28L51.53 7.45"/><path pathLength="1" style="--k:var(--audio)" d="M9.66 54.34L14.61 49.39"/><path pathLength="1" style="--k:var(--audio)" d="M22.52 41.48L54.34 9.66"/><path pathLength="1" style="--k:var(--d3)" d="M12.47 56.55L43.65 25.37"/><path pathLength="1" style="--k:var(--d3)" d="M51.72 17.3L56.55 12.47"/><path pathLength="1" style="--k:var(--language)" d="M15.28 58.76L20.37 53.68"/><path pathLength="1" style="--k:var(--language)" d="M28.98 45.06L58.76 15.28"/></g></svg>
+  </div>
+  <div class="private-text">
+    <h2 id="private-title" class="stretch">Nothing leaves your computer.</h2>
+    <ul class="vows">
+      <li><b>No cloud.</b> Every model runs on your own graphics card.</li>
+      <li><b>No accounts.</b> Open it and start.</li>
+      <li><b>No telemetry.</b> The network is used only to download models and engines, when you ask.</li>
+      <li><b>Your words stay yours.</b> Statistics show what you made, how long it took and which model did best. They never contain your words.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================================================ AGENTS -->
+<section class="agents k-language" aria-labelledby="agents-title">
+  <div class="agents-text">
+    <p class="kicker mono">Agents and your own projects</p>
+    <h2 id="agents-title" class="display">Your agents can use it too.</h2>
+    <p>Claude Code, other agents and your own code can ask null to make things, each with its own rules: what it may do, what needs your approval, and how much it may use.</p>
+    <p><a class="link" href="https://github.com/jeelnadaa/null/blob/main/docs/CONNECT.md">How to connect them</a></p>
+  </div>
+  <div class="term">
+    <p class="term-bar mono"><span>Terminal</span><button class="copy" type="button" data-copy="#cmd"><span class="c-copy">Copy</span><span class="c-done">Copied</span></button></p>
+    <pre><code id="cmd">claude mcp add null -- "C:\Users\you\AppData\Local\null\null.exe" mcp --agent my-project</code></pre>
+    <div class="bead-run" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b></b></div>
+  </div>
+</section>
+
+<!-- ============================================================ GET IT -->
+<section class="get" id="get" aria-labelledby="get-title">
+  <canvas class="get-loom" aria-hidden="true"></canvas>
+  <div class="get-in">
+    <h2 id="get-title" class="woven-title big" data-weave>Describe something.</h2>
+    <ul class="os">
+      <li data-os="windows"><h3>Windows 10 and 11</h3><p class="mono">null_…_x64-setup.exe</p><p class="status good">Used and measured</p><a class="btn" href="https://github.com/jeelnadaa/null/releases/latest">Download for Windows</a></li>
+      <li data-os="mac"><h3>macOS 13 or newer</h3><p class="mono">null_…_aarch64.dmg · null_…_x64.dmg</p><p class="status">Builds, not tried yet</p><a class="btn quiet" href="https://github.com/jeelnadaa/null/releases/latest">Download for macOS</a></li>
+      <li data-os="linux"><h3>Linux</h3><p class="mono">.AppImage · .deb · .rpm</p><p class="status">Builds, not tried yet</p><a class="btn quiet" href="https://github.com/jeelnadaa/null/releases/latest">Download for Linux</a></li>
+    </ul>
+    <div class="needs">
+      <p><b>You need</b> an NVIDIA card with 6 GB or more (8 GB is better), or a Mac with Apple silicon. null checks this at the first start and explains what to fix. Then it keeps itself up to date.</p>
+      <p><a class="link" href="https://github.com/jeelnadaa/null/blob/main/docs/GPU.md">Connect your graphics card</a> · <a class="link" href="https://github.com/jeelnadaa/null/blob/main/PROGRESS.md">What is tested</a></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ FILM -->
+<section class="film" id="launch-film" aria-labelledby="film-title">
+  <p class="kicker mono">The launch film · 47 s</p>
+  <h2 id="film-title" class="display">Everything in it was made by null.</h2>
+  <video controls preload="none" playsinline poster="media/null-launch-poster.jpg" width="1920" height="1080">
+    <source src="media/null-launch.mp4" type="video/mp4">
+    <track kind="captions" src="media/null-launch.vtt" srclang="en" label="English" default>
+  </video>
+  <p class="fine mono">The music is written in code from the punched roll you see on the left; each hole plays a note. The voice is null's own (Qwen3-TTS). Sound starts only when you press play.</p>
+</section>
+
+<!-- ============================================================ FAQ -->
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title" class="display">Questions</h2>
+  <div class="qs">
+    <details name="faq"><summary>Does anything I make leave my computer?</summary><p>No. Every model runs on your own graphics card, and there are no accounts and no telemetry. The network is used only to download models and engines, and only when you ask.</p></details>
+    <details name="faq"><summary>What do I need?</summary><p>An NVIDIA card with 6 GB or more (8 GB is better), or a Mac with Apple silicon. null checks your machine at the first start and explains what to fix.</p></details>
+    <details name="faq"><summary>How big is it?</summary><p>The app itself is small, because it ships without models and engines. You choose which models to download, and each shows its size first. A picture model to start with is about 12 GB.</p></details>
+    <details name="faq"><summary>Which models are in it?</summary><p>61 are in the list, from Z-Image Turbo for pictures to Wan 2.2 for video, ACE-Step for songs, Qwen3-TTS for speech and TRELLIS.2 for 3D. Each says what it is good at and what its licence allows. Models → <i>Which model for what</i> compares them.</p></details>
+    <details name="faq"><summary>Can I use what I make in my work?</summary><p>It depends on the models that made it. null records the licence of every model that touched each result, and can keep a project to models whose licence fits.</p></details>
+    <details name="faq"><summary>Is it finished?</summary><p>It is an early version. It is used and measured on Windows with an NVIDIA card. The macOS and Linux apps build, but have not been tried yet. <a class="link" href="https://github.com/jeelnadaa/null/blob/main/PROGRESS.md">PROGRESS.md</a> shows what is tested.</p></details>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-selvedge" aria-hidden="true"></div>
+  <div class="foot-in">
+    <p class="foot-name"><b>null</b> <span class="soft">· made here, thread by thread</span></p>
+    <ul class="foot-links">
+      <li><a class="link" href="https://github.com/jeelnadaa/null">Source on GitHub</a></li>
+      <li><a class="link" href="https://github.com/jeelnadaa/null/releases">Releases</a></li>
+      <li><a class="link" href="https://github.com/jeelnadaa/null/blob/main/docs/GPU.md">Graphics card guide</a></li>
+      <li><a class="link" href="https://github.com/jeelnadaa/null/blob/main/docs/CONNECT.md">Connect agents</a></li>
+      <li><a class="link" href="#launch-film">Launch film</a></li>
+    </ul>
+    <p class="fine mono">Every picture, clip, sound and model on this page was made by null on one laptop. Type: Special Gothic and Martian Mono (SIL Open Font License). 3D view: three.js (MIT).</p>
+  </div>
+</footer>
+<noscript><style>.hero-loom,.pluck-hint{display:none}</style></noscript>
+</body>
+</html>
