@@ -124,7 +124,8 @@ fn open(hidden: bool) {
     app.run(|app, event| match event {
         tauri::RunEvent::Exit => {
             if let Some(core) = app.try_state::<Arc<Core>>() {
-                let _ = tauri::async_runtime::block_on(tokio::time::timeout(Duration::from_secs(12), core.close()));
+                // the timer must be made inside the runtime, or closing ends in a crash
+                let _ = tauri::async_runtime::block_on(async { tokio::time::timeout(Duration::from_secs(12), core.close()).await });
             }
         }
         #[cfg(target_os = "macos")]

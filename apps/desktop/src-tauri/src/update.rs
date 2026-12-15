@@ -67,21 +67,29 @@ pub fn begin(app: &AppHandle) {
         return;
     }
     tauri::async_runtime::spawn(async move {
-        let mut first = true;
+        // right after starting or waking up the network is often not ready yet, so a miss is tried again soon
+        let (mut first, mut misses) = (true, 0u32);
         loop {
-            check(&app, first, false).await;
+            let answered = check(&app, first, false).await;
             first = false;
-            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+            misses = if answered { 0 } else { misses + 1 };
+            let wait = match misses {
+                0 => 6 * 3600,
+                1 => 60,
+                2 => 5 * 60,
+                _ => 15 * 60,
+            };
+            tokio::time::sleep(Duration::from_secs(wait)).await;
         }
     });
 }
 
-/// Asks GitHub for a newer version. At the start, one that was already downloaded is installed right away.
-async fn check(app: &AppHandle, first: bool, asked: bool) {
+/// Asks GitHub for a newer version. At the start, one that was already downloaded is installed right away. Returns false when GitHub could not be reached, so the caller can try again soon.
+async fn check(app: &AppHandle, first: bool, asked: bool) -> bool {
     let u = app.state::<Updater>();
-    let Ok(_turn) = u.one.try_lock() else { return };
+    let Ok(_turn) = u.one.try_lock() else { return true };
     if u.ready.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-        return;
+        return true;
     }
     change(app, |l| (l.phase, l.error) = ("checking", String::new()));
     let found = match app.updater() {
@@ -92,12 +100,14 @@ async fn check(app: &AppHandle, first: bool, asked: bool) {
         Ok(Some(x)) => x,
         Ok(None) => {
             let _ = std::fs::remove_dir_all(app.state::<Arc<Core>>().paths.cache().join("updates"));
-            return change(app, |l| (l.phase, l.found) = (if asked { "none" } else { "idle" }, None));
+            change(app, |l| (l.phase, l.found) = (if asked { "none" } else { "idle" }, None));
+            return true;
         }
         Err(e) => {
             tracing::info!("no update check: {e}");
             let why = "The update could not be looked up. Check your connection and try again.";
-            return change(app, |l| (l.phase, l.error) = if asked { ("failed", why.into()) } else { ("idle", String::new()) });
+            change(app, |l| (l.phase, l.error) = if asked { ("failed", why.into()) } else { ("idle", String::new()) });
+            return false;
         }
     };
     let info = Found { version: update.version.clone(), notes: update.body.clone().unwrap_or_default() };
@@ -112,11 +122,12 @@ async fn check(app: &AppHandle, first: bool, asked: bool) {
         let _ = std::fs::remove_file(&waiting);
         tracing::info!("installing the update that was downloaded before");
         install(app, &update, bytes).await;
-        return;
+        return true;
     }
     if auto(app) {
         fetch(app, update).await;
     }
+    true
 }
 
 async fn fetch(app: &AppHandle, update: Update) {
