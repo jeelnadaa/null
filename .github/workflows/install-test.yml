@@ -153,6 +153,7 @@ jobs:
             system_profiler SPDisplaysDataType > displays.txt 2>&1
             # what each of null's threads is doing, the main one first
             pid=$(pgrep -x null | head -1); [ -n "$pid" ] && sample "$pid" 3 -file sample.txt > /dev/null 2>&1
+            for w in $(pgrep -f com.apple.WebKit.WebContent); do sample "$w" 2 -file "sample-page-$w.txt" > /dev/null 2>&1; done
             # the same machine drawing an ordinary page in Safari's own window: if that is blank too, the machine cannot
             # draw web pages on screen, and a blank null window says nothing about null
             pkill -x null 2>/dev/null || true
@@ -197,7 +198,7 @@ jobs:
             displays.txt
             safari-window.png
             connections.txt
-            sample.txt
+            sample*.txt
             system.json
             app-out.log
             ${{ github.workspace }}/null-home/logs/*.log
