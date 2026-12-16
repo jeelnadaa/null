@@ -65,3 +65,7 @@ Measured on a laptop with an RTX 3070 Ti (8 GB) and 16 GB of memory, with nothin
 | [design/DESIGN.md](design/DESIGN.md) | The loom design |
 | [PROGRESS.md](PROGRESS.md) | What is built, tested and next |
 | [site/](site/) | The landing page. Cloudflare serves it from [wrangler.jsonc](wrangler.jsonc): import this repository in Workers, with no build command and `npx wrangler deploy` |
+
+## Licence
+
+null is free software under the [GNU General Public License, version 3 or later](LICENSE). Models are not part of null: each one you download has its own licence, which the Models screen shows before you download it.

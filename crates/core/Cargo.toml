@@ -2,6 +2,7 @@
 name = "null-core"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 repository.workspace = true
 description = "The engine room of null: storage, queue, GPU lane, engines, downloads and the local API"
 
