@@ -104,7 +104,12 @@ jobs:
             eval "$(dbus-launch --sh-syntax)"
           fi
           PY=$(command -v python3 || command -v python)
-          "$APP" > app-out.log 2>&1 &
+          if [ "$RUNNER_OS" = macOS ]; then
+            # as a person starts it: through Launch Services, which gives it a proper window session
+            open -n -a /Applications/null.app --env NULL_HOME="$NULL_HOME" --env NULL_PERSONAL="$NULL_PERSONAL" --stdout "$PWD/app-out.log" --stderr "$PWD/app-out.log"
+          else
+            "$APP" > app-out.log 2>&1 &
+          fi
           for i in $(seq 1 120); do
             note=$(ls "$NULL_PERSONAL"/running-*.json 2>/dev/null | head -1 || true)
             [ -n "$note" ] && break
