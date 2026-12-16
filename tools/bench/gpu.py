@@ -351,6 +351,65 @@ def paint():
     Image.fromarray(np.concatenate([a, c], 1).astype("uint8")).save(os.path.join(HERE, "paint-small.png"))
 
 
+# ------------------------------------------------------------------ dictation through the real microphone
+def mic():
+    """Plays a sentence through the speakers with the system's own voice, and dictates it through the default
+    microphone, once with the exact words and once cleaned up. Started through the API, dictation types into no
+    app: the words only come back as an event. Not part of `all`, because it plays sound in the room."""
+    ready(["nemotron-streaming", "herald-cleanup"])
+    for level in ("exact", "clean"):
+        listen_once(level, "The lamp has been lit every night since the old keeper came to the island.")
+
+
+def listen_once(level, sentence):
+    import re, threading
+    events, done = [], threading.Event()
+
+    def hear():
+        r = urllib.request.urlopen(f"{URL}/v1/events?key={KEY}", timeout=300)
+        kind = None
+        for line in r:
+            line = line.decode("utf-8", "replace").strip()
+            if line.startswith("event:"):
+                kind = line[6:].strip()
+            elif line.startswith("data:") and kind == "dictation":
+                d = json.loads(line[5:])
+                events.append(d)
+                if d.get("state") in ("done", "failed", "cancelled"):
+                    done.set(); return
+    threading.Thread(target=hear, daemon=True).start()
+    time.sleep(1)
+    settings = call("GET", "/v1/dictation").get("settings", {})
+    call("PUT", "/v1/dictation", {**settings, "level": level})
+    call("POST", "/v1/dictation/start")
+    for _ in range(100):
+        if any(e.get("state") == "listening" for e in events) or done.is_set():
+            break
+        time.sleep(0.2)
+    device = next((e.get("device") for e in events if e.get("device")), None)
+    say(f"mic {level}: the microphone opens", device is not None, f"device {device!r}" if device else json.dumps(events[-3:]))
+    if not device:
+        return
+    time.sleep(4)  # the speech model loads while the microphone already listens
+    started = time.time()
+    if os.name == "nt":
+        script = "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = -1; $s.Volume = 100; $s.Speak($env:NULL_SAY)"
+        subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True, env={**os.environ, "NULL_SAY": sentence})
+    time.sleep(1.0)
+    let_go = time.time()
+    call("POST", "/v1/dictation/finish")
+    done.wait(120)
+    last = events[-1] if events else {}
+    if last.get("state") == "failed":
+        say(f"mic {level}: it heard the sentence through the air", False, f"null said: {last.get('error')}")
+        return
+    heard = last.get("text") or ""
+    want, got = re.findall(r"[a-z]+", sentence.lower()), re.findall(r"[a-z]+", heard.lower())
+    same = sum(1 for w in set(want) if w in got) / len(set(want))
+    say(f"mic {level}: it heard the sentence through the air", last.get("state") == "done" and same >= 0.8, f"heard {heard!r} ({same:.0%} of the words), {time.time() - let_go:.1f} s after letting go; exact words {last.get('raw')!r}")
+    say(f"mic {level}: and typed it nowhere", last.get("typed") is False and last.get("forApp") is False, json.dumps({k: last.get(k) for k in ("typed", "forApp")}))
+
+
 # ------------------------------------------------------------------ reusing similar steps makes video faster
 def fast():
     import numpy as np
@@ -483,15 +542,16 @@ def pipes():
 
 
 TESTS = ["kokoro", "clone", "voices", "part", "paint", "fast", "clip", "pipes"]
+OPTIONAL = ["mic"]  # plays sound in the room, so only when asked for by name
 
 if __name__ == "__main__":
     names = sys.argv[1:] or ["all"]
     if names == ["clean"]:
         clean(); sys.exit(0)
     names = TESTS if names == ["all"] else names
-    unknown = [n for n in names if n not in TESTS]
+    unknown = [n for n in names if n not in TESTS + OPTIONAL]
     if unknown:
-        raise SystemExit(f"no test called {', '.join(unknown)}; the tests are: {', '.join(TESTS)}")
+        raise SystemExit(f"no test called {', '.join(unknown)}; the tests are: {', '.join(TESTS + OPTIONAL)}")
     core = start()
     try:
         os.environ["NULL_PORT"] = PORT

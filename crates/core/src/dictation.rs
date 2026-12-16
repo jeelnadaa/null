@@ -13,6 +13,9 @@ use tokio::sync::mpsc;
 
 const MODEL: &str = "nemotron-streaming";
 const CLEANER: &str = "herald-cleanup";
+/// A muted microphone stays below this (-60 dB) nearly all the time: one measured here passed it in 1 to 7% of its
+/// sound, while starting up. A working one hears the room. It only matters when nothing at all was understood.
+const SILENT: f32 = 0.001;
 const RATE: f64 = 16_000.0;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -168,7 +171,7 @@ impl Core {
         let id = util::id("d");
         w.send(&json!({"id": id, "op": "listen", "model": file, "language": s.language, "vocabulary": s.words})).await?;
 
-        let (mut waiting, mut text) = (Vec::<f32>::new(), String::new());
+        let (mut waiting, mut text, mut heard, mut parts) = (Vec::<f32>::new(), String::new(), 0usize, 0usize);
         let began = Instant::now();
         let mut finishing = false;
         let raw = loop {
@@ -192,6 +195,7 @@ impl Core {
                 x = sound.recv(), if !finishing => match x {
                     Some(x) => {
                         let loud = x.iter().fold(0f32, |m, v| m.max(v.abs()));
+                        (parts, heard) = (parts + 1, heard + usize::from(loud > SILENT));
                         self.emit("voice", json!(loud));
                         waiting.extend(x);
                         if waiting.len() >= 1600 {
@@ -224,6 +228,10 @@ impl Core {
         drop(guard);
         drop(_off); // the microphone closes before anything else happens
         let raw = if raw.is_empty() { text } else { raw };
+        // a working microphone always hears the room; one that sends nothing at all is muted or switched off
+        if raw.trim().is_empty() && parts > 20 && heard * 10 < parts {
+            bail!("{name} sent only silence. Check that it is not muted: many laptops have a key with a microphone on it, often with a small light, and some a switch.");
+        }
         if raw.trim().is_empty() {
             self.emit("dictation", json!({"state": "done", "text": "", "raw": ""}));
             return Ok(());
