@@ -146,7 +146,7 @@ jobs:
           sleep 30; shot screen-later.png
           if [ "$RUNNER_OS" = macOS ]; then
             # what the web view says about itself, to tell a page that failed from a machine that cannot draw it
-            log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "null"' 2>/dev/null | grep -v -i "fontserv\|sandbox" | tail -400 > webkit.log
+            log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "null"' 2>/dev/null | grep -v -i "fontserv\|sandbox" > webkit.log
             system_profiler SPDisplaysDataType > displays.txt 2>&1
             # the same machine drawing an ordinary page in Safari's own window: if that is blank too, the machine cannot
             # draw web pages on screen, and a blank null window says nothing about null
