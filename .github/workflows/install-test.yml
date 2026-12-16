@@ -136,6 +136,13 @@ jobs:
             esac
           }
           sleep 15; shot screen.png # the window loads its page and draws the loom
+          # a running page keeps a live connection to the core: this tells a page whose code runs from one whose does not
+          case "$RUNNER_OS" in
+            macOS) lsof -nP -iTCP:"$port" -sTCP:ESTABLISHED > connections.txt 2>&1 ;;
+            Linux) ss -tnp state established "( dport = :$port or sport = :$port )" > connections.txt 2>&1 ;;
+            Windows) netstat -ano | grep ":$port " | grep ESTABLISHED > connections.txt 2>&1 ;;
+          esac
+          echo "connections to the core from the window:"; cat connections.txt
           sleep 30; shot screen-later.png
           if [ "$RUNNER_OS" = macOS ]; then
             # what the web view says about itself, to tell a page that failed from a machine that cannot draw it
@@ -183,6 +190,7 @@ jobs:
             webkit.log
             displays.txt
             safari-window.png
+            connections.txt
             system.json
             app-out.log
             ${{ github.workspace }}/null-home/logs/*.log
