@@ -151,7 +151,7 @@ jobs:
             Windows) netstat -ano | grep ":$port " | grep ESTABLISHED > connections.txt 2>&1 ;;
           esac
           echo "connections to the core from the window:"; cat connections.txt
-          if [ "$(grep -c -i established connections.txt)" -lt 2 ]; then echo "::error::the window never connected to the core: its page is not running"; failed=1; fi
+          if [ "$(grep -c -E ":$port([^0-9]|$)" connections.txt)" -lt 2 ]; then echo "::error::the window never connected to the core: its page is not running"; failed=1; fi
           sleep 30; shot screen-later.png
           if [ "$RUNNER_OS" = macOS ]; then
             # what the web view says about itself, to tell a page that failed from a machine that cannot draw it

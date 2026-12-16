@@ -14,7 +14,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | Automatic updates | Live and signed. Tested with a local server; the first real one comes with the next release |
 | First release | [null 0.1.0](https://github.com/jeelnadaa/null/releases/tag/v0.1.0), 14 December 2026 |
 | Tests on Windows, macOS and Linux | Done, run on every push |
-| Installers | All six build (Windows, macOS, Linux, each for x64 and ARM). Only the Windows x64 one has been installed and run |
+| Installers | All six build. After every release each is installed and started on real GitHub machines: macOS 15 and 26 on Apple silicon, the Intel build through Rosetta, Linux x64 and ARM (.deb), AppImage, Fedora (.rpm), Windows on ARM; Windows x64 on this laptop. Known problem: on GitHub's Intel Mac the window stays blank (see below) |
 | Changing what exists, for every type (picture, video, sound, speech, 3D, text) | Done, each tried on the graphics card |
 | Choosing the model by hand, with each model's real settings, and downloading from the same menu | Done |
 | Songs with singing, lyrics written by Qwen when none are given | Done |
@@ -67,6 +67,7 @@ Updated with every step. **Done** means built, tested and pushed.
 - Auto's small model, Qwen3.5 2B on the processor, chose the right task for 43 of 44 everyday requests ("birds chirping in a forest" is a sound; "make it shinier" on a 3D model changes it), in about a second each. Qwen3.5 0.8B got 35. Sending before it answered waited for the answer.
 - Over MCP, an agent saw every model's settings, marked an area of a picture with add_mask, read an asset's versions, and could not lend itself a voice: passing a recording as the voice always asked the person, and a no refused it.
 - Dictation through the real microphone: the computer's own voice said a sentence out loud and null listened on the laptop's microphone array. The microphone sent only silence (loudest -42 dB, average -75 dB, also when recorded with ffmpeg), although Windows showed it unmuted at 66%. Dictation used to end with nothing; it now says the microphone sent only silence and to check its mute key. The test is `python tools/bench/gpu.py mic`.
+- The installers, installed and started as a person would on GitHub's machines (`install-test.yml`): on macOS 15 and 26 with Apple silicon, Linux x64 and ARM, AppImage on Ubuntu 24.04, Fedora 41 and Windows on ARM the core answered, the window connected to it, and the welcome screen with the 3D loom drew. On GitHub's Intel Mac (a virtual machine with a basic 64 MB graphics device, macOS 15) the window opens but its page never runs: it loads its files, then shows nothing and never reaches the core, while the main thread and the page process are idle. The same Intel build runs perfectly on Apple silicon through Rosetta, and Safari on that Intel machine draws pages and makes WebGL surfaces, so the cause is not found yet. It needs a real Intel Mac to tell whether people are affected. The window now shows why it could not start, instead of a blank page, when its code fails.
 - Before and after: a wipe across pictures and across two clips playing together; for sound, switching between before and after kept the moment. Any earlier version can be the "before".
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
