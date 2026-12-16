@@ -132,6 +132,11 @@ jobs:
           }
           sleep 15; shot screen.png # the window loads its page and draws the loom
           sleep 30; shot screen-later.png
+          if [ "$RUNNER_OS" = macOS ]; then
+            # what the web view says about itself, to tell a page that failed from a machine that cannot draw it
+            log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "null"' 2>/dev/null | grep -v -i "fontserv\|sandbox" | tail -400 > webkit.log
+            system_profiler SPDisplaysDataType > displays.txt 2>&1
+          fi
           kill %1 2>/dev/null || true
           pkill -f null-core 2>/dev/null; pkill -x null 2>/dev/null; taskkill //IM null.exe //F 2>/dev/null || true
           echo "core answered; screenshot taken"
@@ -165,6 +170,8 @@ jobs:
           name: install-${{ matrix.name }}
           path: |
             screen*.png
+            webkit.log
+            displays.txt
             system.json
             app-out.log
             ${{ github.workspace }}/null-home/logs/*.log
