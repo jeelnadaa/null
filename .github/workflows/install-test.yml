@@ -97,7 +97,7 @@ jobs:
       - name: Start null, check that the core answers and the window draws
         if: env.RPM != '1'
         run: |
-          set -uo pipefail
+          set +e # waiting means trying again, so a failed look must not end the step
           if [ "$RUNNER_OS" = Linux ]; then
             Xvfb :99 -screen 0 1440x900x24 & sleep 2
             export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
@@ -106,7 +106,7 @@ jobs:
           PY=$(command -v python3 || command -v python)
           "$APP" > app-out.log 2>&1 &
           for i in $(seq 1 120); do
-            note=$(ls "$NULL_PERSONAL"/running-*.json 2>/dev/null | head -1)
+            note=$(ls "$NULL_PERSONAL"/running-*.json 2>/dev/null | head -1 || true)
             [ -n "$note" ] && break
             sleep 1
           done
@@ -145,7 +145,7 @@ jobs:
             export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 NULL_HOME=/w/null-home NULL_PERSONAL=/w/null-personal
             eval "$(dbus-launch --sh-syntax)"
             null > app-out.log 2>&1 &
-            for i in $(seq 1 120); do note=$(ls $NULL_PERSONAL/running-*.json 2>/dev/null | head -1); [ -n "$note" ] && break; sleep 1; done
+            for i in $(seq 1 120); do note=$(ls $NULL_PERSONAL/running-*.json 2>/dev/null | head -1 || true); [ -n "$note" ] && break; sleep 1; done
             [ -n "$note" ] || { echo "null did not start its core"; cat app-out.log; exit 1; }
             port=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[\"port\"])" "$note")
             key=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[\"key\"])" "$note")
