@@ -117,18 +117,21 @@ jobs:
           curl -sf -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/system" > system.json || { echo "::error::the core did not answer"; exit 1; }
           "$PY" - <<'EOF'
           import json
-          s = json.load(open("system.json"))
+          s = json.load(open("system.json", encoding="utf-8"))
           print("verdict:", s.get("verdict", {}).get("title"), "| backend:", s.get("backend"), "| gpus:", [g.get("name") for g in s.get("gpus", [])])
           EOF
           n=$(curl -sf -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/capabilities" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['capabilities']))")
           echo "capabilities: $n"
           [ "$n" -ge 18 ] || { echo "::error::only $n capabilities"; exit 1; }
-          sleep 12 # the window loads its page and draws the loom
-          case "$RUNNER_OS" in
-            macOS) screencapture -x screen.png ;;
-            Linux) import -display :99 -window root screen.png ;;
-            Windows) powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height; [System.Drawing.Graphics]::FromImage(\$i).CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size); \$i.Save('screen.png')" ;;
-          esac
+          shot() {
+            case "$RUNNER_OS" in
+              macOS) screencapture -x "$1" ;;
+              Linux) import -display :99 -window root "$1" ;;
+              Windows) powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height; [System.Drawing.Graphics]::FromImage(\$i).CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size); \$i.Save('$1')" ;;
+            esac
+          }
+          sleep 15; shot screen.png # the window loads its page and draws the loom
+          sleep 30; shot screen-later.png
           kill %1 2>/dev/null || true
           pkill -f null-core 2>/dev/null; pkill -x null 2>/dev/null; taskkill //IM null.exe //F 2>/dev/null || true
           echo "core answered; screenshot taken"
@@ -161,7 +164,7 @@ jobs:
         with:
           name: install-${{ matrix.name }}
           path: |
-            screen.png
+            screen*.png
             system.json
             app-out.log
             ${{ github.workspace }}/null-home/logs/*.log
