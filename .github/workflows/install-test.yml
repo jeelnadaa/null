@@ -1,0 +1,166 @@
+name: Install test
+
+# Installs a published release the way a person would, on real macOS, Linux and Windows on ARM machines, starts null,
+# checks that its core answers and that the window draws, and keeps a screenshot and the log of each.
+# Started by hand, or by the release once it is published.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release to install, such as v0.4.0 (empty: the latest)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      tag:
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos-arm64, os: macos-latest, file: "null_*_aarch64.dmg", how: dmg }
+          - { name: macos-x64, os: macos-15-intel, file: "null_*_x64.dmg", how: dmg }
+          - { name: linux-x64-deb, os: ubuntu-22.04, file: "null_*_amd64.deb", how: deb }
+          - { name: linux-arm64-deb, os: ubuntu-22.04-arm, file: "null_*_arm64.deb", how: deb }
+          - { name: linux-x64-appimage, os: ubuntu-24.04, file: "null_*_amd64.AppImage", how: appimage }
+          - { name: linux-x64-rpm, os: ubuntu-24.04, file: "null-*.x86_64.rpm", how: rpm }
+          - { name: windows-arm64, os: windows-11-arm, file: "null_*_arm64-setup.exe", how: nsis }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NULL_HOME: ${{ github.workspace }}/null-home
+      NULL_PERSONAL: ${{ github.workspace }}/null-personal
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the installer and check it against the release's checksums
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.tag }}"
+          [ -n "$tag" ] || tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          mkdir -p dl && cd dl
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "${{ matrix.file }}" -p SHA256SUMS.txt
+          f=$(ls | grep -v SHA256SUMS.txt | grep -v '\.sig$' | head -1)
+          grep -F " $f" SHA256SUMS.txt | sed 's/ \*\?/  /' > mine.txt
+          if command -v sha256sum >/dev/null; then sha256sum -c mine.txt; else shasum -a 256 -c mine.txt; fi
+          echo "FILE=$PWD/$f" >> "$GITHUB_ENV"
+          mkdir -p "$NULL_HOME" "$NULL_PERSONAL"
+
+      - name: Install (macOS)
+        if: matrix.how == 'dmg'
+        run: |
+          set -euo pipefail
+          hdiutil attach "$FILE" -nobrowse -mountpoint /Volumes/null
+          cp -R /Volumes/null/null.app /Applications/
+          hdiutil detach /Volumes/null
+          echo "APP=/Applications/null.app/Contents/MacOS/null" >> "$GITHUB_ENV"
+          file /Applications/null.app/Contents/MacOS/null
+
+      - name: Install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick dbus-x11 > /dev/null
+          case "${{ matrix.how }}" in
+            deb) sudo apt-get install -y -qq "$FILE" > /dev/null; echo "APP=$(command -v null)" >> "$GITHUB_ENV" ;;
+            appimage) sudo apt-get install -y -qq libfuse2t64 libwebkit2gtk-4.1-0 > /dev/null || sudo apt-get install -y -qq libfuse2 > /dev/null; chmod +x "$FILE"; echo "APP=$FILE" >> "$GITHUB_ENV" ;;
+            rpm)
+              # a Fedora machine of its own, with the window drawn on a virtual screen
+              echo "RPM=1" >> "$GITHUB_ENV" ;;
+          esac
+
+      - name: Install (Windows)
+        if: matrix.how == 'nsis'
+        run: |
+          set -euo pipefail
+          "$FILE" //S
+          app="$LOCALAPPDATA/null/null.exe"
+          [ -f "$app" ] || app=$(ls "$LOCALAPPDATA"/Programs/null/null.exe "$PROGRAMFILES"/null/null.exe 2>/dev/null | head -1)
+          echo "installed at $app"
+          echo "APP=$app" >> "$GITHUB_ENV"
+
+      - name: Start null, check that the core answers and the window draws
+        if: env.RPM != '1'
+        run: |
+          set -uo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            Xvfb :99 -screen 0 1440x900x24 & sleep 2
+            export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1
+            eval "$(dbus-launch --sh-syntax)"
+          fi
+          PY=$(command -v python3 || command -v python)
+          "$APP" > app-out.log 2>&1 &
+          for i in $(seq 1 120); do
+            note=$(ls "$NULL_PERSONAL"/running-*.json 2>/dev/null | head -1)
+            [ -n "$note" ] && break
+            sleep 1
+          done
+          [ -n "$note" ] || { echo "::error::null did not start its core in two minutes"; cat app-out.log; exit 1; }
+          port=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['port'])" "$note")
+          key=$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))['key'])" "$note")
+          echo "core on port $port, $(( i )) s after starting"
+          curl -sf -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/system" > system.json || { echo "::error::the core did not answer"; exit 1; }
+          "$PY" - <<'EOF'
+          import json
+          s = json.load(open("system.json"))
+          print("verdict:", s.get("verdict", {}).get("title"), "| backend:", s.get("backend"), "| gpus:", [g.get("name") for g in s.get("gpus", [])])
+          EOF
+          n=$(curl -sf -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/capabilities" | "$PY" -c "import json,sys; print(len(json.load(sys.stdin)['capabilities']))")
+          echo "capabilities: $n"
+          [ "$n" -ge 18 ] || { echo "::error::only $n capabilities"; exit 1; }
+          sleep 12 # the window loads its page and draws the loom
+          case "$RUNNER_OS" in
+            macOS) screencapture -x screen.png ;;
+            Linux) import -display :99 -window root screen.png ;;
+            Windows) powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i = New-Object System.Drawing.Bitmap \$b.Width, \$b.Height; [System.Drawing.Graphics]::FromImage(\$i).CopyFromScreen(\$b.Location, [System.Drawing.Point]::Empty, \$b.Size); \$i.Save('screen.png')" ;;
+          esac
+          kill %1 2>/dev/null || true
+          pkill -f null-core 2>/dev/null; pkill -x null 2>/dev/null; taskkill //IM null.exe //F 2>/dev/null || true
+          echo "core answered; screenshot taken"
+
+      - name: Start null on Fedora (rpm)
+        if: env.RPM == '1'
+        run: |
+          set -euo pipefail
+          cp "$FILE" ./null.rpm
+          docker run --rm -v "$PWD:/w" -w /w fedora:41 bash -c '
+            set -euo pipefail
+            dnf -y -q install ./null.rpm xorg-x11-server-Xvfb ImageMagick python3 dbus-x11 procps-ng > /dev/null
+            Xvfb :99 -screen 0 1440x900x24 & sleep 2
+            export DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 NULL_HOME=/w/null-home NULL_PERSONAL=/w/null-personal
+            eval "$(dbus-launch --sh-syntax)"
+            null > app-out.log 2>&1 &
+            for i in $(seq 1 120); do note=$(ls $NULL_PERSONAL/running-*.json 2>/dev/null | head -1); [ -n "$note" ] && break; sleep 1; done
+            [ -n "$note" ] || { echo "null did not start its core"; cat app-out.log; exit 1; }
+            port=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[\"port\"])" "$note")
+            key=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))[\"key\"])" "$note")
+            curl -sf -H "authorization: Bearer $key" "http://127.0.0.1:$port/v1/system" > system.json
+            python3 -c "import json; s=json.load(open(\"system.json\")); print(\"verdict:\", s.get(\"verdict\",{}).get(\"title\"), \"| backend:\", s.get(\"backend\"))"
+            sleep 12; import -display :99 -window root screen.png
+            pkill -x null || true
+            echo "core answered; screenshot taken"'
+
+      - name: Keep the screenshot and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-${{ matrix.name }}
+          path: |
+            screen.png
+            system.json
+            app-out.log
+            ${{ github.workspace }}/null-home/logs/*.log
+          if-no-files-found: warn

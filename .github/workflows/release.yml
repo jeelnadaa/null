@@ -193,6 +193,14 @@ jobs:
           gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest
 
+  # the published installers, installed and started on real macOS, Linux and Windows on ARM machines
+  install:
+    needs: [plan, publish]
+    if: needs.plan.outputs.release == 'true'
+    uses: ./.github/workflows/install-test.yml
+    with:
+      tag: v${{ needs.plan.outputs.version }}
+
   # GitHub sometimes has no machine for a build, mostly for macOS, and cancels it. Such a release is then
   # started again by retry-release.yml once this run has ended, at most three times. Real failures are not retried.
   retry:
