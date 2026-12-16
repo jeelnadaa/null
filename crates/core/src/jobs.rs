@@ -552,7 +552,8 @@ impl Core {
         crate::engines::install::ffmpeg(&self.paths.engines()).ok_or_else(|| anyhow!("ffmpeg is missing. Install the picture engine from Models, which brings it."))
     }
 
-    /// Changes a clip five seconds at a time, at 24 frames a second, then joins the parts and puts the sound back.
+    /// Changes a clip five seconds at a time, at 24 frames a second, then joins the parts, fading each into the next
+    /// where they overlap, and puts the sound back.
     async fn change_clip(&self, lane: &mut crate::engines::Lane, engine: Engine, task: &Task, r: &Reporter) -> Result<Outcome, Trouble> {
         let (asset, path) = task.source.clone().ok_or_else(|| Trouble::Input("There is no clip to change.".into()))?;
         let ffmpeg = self.ffmpeg()?;
@@ -566,7 +567,7 @@ impl Core {
             let many = plan.len() > 1;
             let mut made = vec![];
             let mut meta = Value::Null;
-            for (i, (start, frames, skip)) in plan.iter().enumerate() {
+            for (i, (start, frames, shared)) in plan.iter().enumerate() {
                 if r.stopped() {
                     return Err(Trouble::Stopped);
                 }
@@ -574,7 +575,8 @@ impl Core {
                 let mut part = Task { job: task.job.clone(), params: task.params.clone(), workflow: task.workflow.clone(), source: Some((asset.clone(), even.clone())) };
                 // the model takes 4n+1 frames
                 part.params.insert("start".into(), json!(start));
-                part.params.insert("frames".into(), json!((frames.max(&9) - 1) / 4 * 4 + 1));
+                let frames = (frames.max(&9) - 1) / 4 * 4 + 1;
+                part.params.insert("frames".into(), json!(frames));
                 let Outcome::File(m) = lane.run(self, engine, &part, r).await? else { return Err(anyhow!("the video engine gave no clip").into()) };
                 if meta.is_null() {
                     meta = m.meta.clone();
@@ -582,7 +584,7 @@ impl Core {
                 let keep = work.join(format!("part-{i}.mp4"));
                 std::fs::copy(&m.path, &keep)?;
                 let _ = std::fs::remove_file(&m.path);
-                made.push((keep, *skip));
+                made.push((keep, frames, *shared));
             }
             r.set_piece(0);
             r.phase(if many { "join" } else { "save" }, 0.0, 0.0);
@@ -928,28 +930,32 @@ struct Done {
     output: Option<Value>,
 }
 
-/// The longest clip that can be changed: twelve pieces of five seconds.
+/// The longest clip that can be changed: a minute, in about fourteen pieces of five seconds.
 const MAX_VIDEO_SECONDS: f64 = 61.0;
 /// Frames in one piece of a clip that is changed: the most the video model takes at once.
 const PIECE: usize = 121;
+/// Frames that neighbouring pieces share. Pieces are made separately, so where they meet they fade into each other over these.
+const OVERLAP: usize = 16;
 
-/// Which frames each piece of a clip covers, at 24 frames a second: (first frame, frames, frames to drop at its start).
-/// The last piece is moved back to end with the clip, so every piece has the full length; the frames it repeats are dropped.
+/// Which frames each piece of a clip covers, at 24 frames a second: (first frame, frames, frames it shares with the piece before).
+/// Each piece starts a little before the one before it ended. The last is only as long as what is left, in the 4n+1 frames the
+/// model takes and at least twice the overlap, and is moved back to end with the clip.
 pub fn pieces(seconds: f64) -> Vec<(usize, usize, usize)> {
     let total = ((seconds * 24.0).round() as usize).max(9);
     if total <= PIECE {
         return vec![(0, total, 0)];
     }
-    let mut out = vec![];
-    let mut at = 0;
-    while at < total {
-        if at + PIECE >= total {
-            let start = total - PIECE;
-            out.push((start, PIECE, at - start));
+    let mut out = vec![(0, PIECE, 0)];
+    let mut end = PIECE;
+    while end < total {
+        let left = total - (end - OVERLAP);
+        if left <= PIECE {
+            let n = ((left.max(2 * OVERLAP + 1) - 1).div_ceil(4) * 4 + 1).min(PIECE);
+            out.push((total - n, n, end - (total - n)));
             break;
         }
-        out.push((at, PIECE, 0));
-        at += PIECE;
+        out.push((end - OVERLAP, PIECE, OVERLAP));
+        end += PIECE - OVERLAP;
     }
     out
 }
@@ -1306,17 +1312,21 @@ mod tests {
     fn long_clips_are_cut_into_parts_that_cover_every_frame_once() {
         assert_eq!(pieces(2.0), vec![(0, 48, 0)]);
         assert_eq!(pieces(121.0 / 24.0), vec![(0, 121, 0)]);
-        assert_eq!(pieces(10.0), vec![(0, 121, 0), (119, 121, 2)]);
-        for s in [5.1, 7.3, 10.0, 24.9, 33.3, 60.0] {
+        assert_eq!(pieces(9.0), vec![(0, 121, 0), (103, 113, 18)]);
+        assert_eq!(pieces(10.0), vec![(0, 121, 0), (105, 121, 16), (207, 33, 19)]);
+        assert_eq!(pieces(60.0).len(), 14);
+        for s in [5.1, 5.5, 7.3, 9.0, 10.0, 24.9, 33.3, 60.0, 61.0] {
             let p = pieces(s);
             let total = (s * 24.0).round() as usize;
-            let kept: usize = p.iter().map(|(_, n, skip)| n - skip).sum();
+            // joined with their shared frames blended, the pieces are exactly as long as the clip
+            let kept: usize = p.iter().map(|(_, n, shared)| n - shared).sum();
             assert_eq!(kept, total, "{s} s");
-            assert!(p.iter().all(|(start, n, _)| *n == PIECE && start + n <= total), "{s} s: {p:?}");
-            // what each part keeps follows on from the part before
+            assert!(p.iter().all(|(start, n, _)| *n <= PIECE && (n - 1) % 4 == 0 && start + n <= total), "{s} s: {p:?}");
+            // each piece begins where it shares frames with the one before, and every join has frames to fade over
             let mut at = 0;
-            for (start, n, skip) in &p {
-                assert_eq!(start + skip, at);
+            for (k, (start, n, shared)) in p.iter().enumerate() {
+                assert_eq!(start + shared, at, "{s} s: {p:?}");
+                assert!(k == 0 || (*shared >= OVERLAP && shared < n), "{s} s: {p:?}");
                 at = start + n;
             }
         }
@@ -1327,7 +1337,7 @@ mod tests {
             Phase { id: "decode".into(), ms: 1, ..Default::default() },
             Phase { id: "save".into(), ms: 1, ..Default::default() },
         ];
-        let ids: Vec<String> = in_pieces(&phases, 10.0).into_iter().map(|p| p.id).collect();
+        let ids: Vec<String> = in_pieces(&phases, 9.0).into_iter().map(|p| p.id).collect();
         assert_eq!(ids, ["load", "read", "generate~1", "decode~1", "generate~2", "decode~2", "join"]);
         assert_eq!(in_pieces(&phases, 3.0).len(), 5, "a short clip keeps its phases");
     }

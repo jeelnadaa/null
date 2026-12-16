@@ -45,26 +45,46 @@ pub async fn even_clip(ffmpeg: &Path, from: &Path, to: &Path) -> Result<()> {
     run(ffmpeg, &args).await.map(|_| ())
 }
 
-/// Joins the changed parts of a clip, dropping the frames each part repeats, and puts the original sound back.
-pub async fn join_parts(ffmpeg: &Path, parts: &[(PathBuf, usize)], sound: Option<&Path>, to: &Path) -> Result<()> {
+/// The filter graph that joins parts of a clip: (frames, frames shared with the part before). Where two parts share
+/// frames, the earlier fades into the later over them, so a join shows no jump. The joined clip is `[v]`.
+pub fn join_graph(parts: &[(usize, usize)]) -> String {
+    let mut graph = String::new();
+    let mut order = vec![];
+    for (i, &(len, head)) in parts.iter().enumerate() {
+        let tail = parts.get(i + 1).map_or(0, |p| p.1);
+        let cuts: Vec<(&str, usize, usize)> =
+            [("h", 0, head), ("m", head, len.saturating_sub(tail)), ("t", len.saturating_sub(tail), len)].into_iter().filter(|c| c.2 > c.1).collect();
+        graph += &format!("[{i}:v]fps=24,format=yuv420p,setpts=PTS-STARTPTS,split={}", cuts.len());
+        graph += &cuts.iter().map(|c| format!("[{}{i}s]", c.0)).collect::<String>();
+        graph += ";";
+        for (name, from, to) in &cuts {
+            graph += &format!("[{name}{i}s]trim=start_frame={from}:end_frame={to},setpts=PTS-STARTPTS[{name}{i}];");
+        }
+        if head > 0 {
+            // eased from all of the part before to all of this one
+            let k = (head + 1) as f64;
+            graph += &format!("[t{}][h{i}]blend=all_expr='A+(B-A)*pow((N+1)/{k},2)*(3-2*(N+1)/{k})'[x{i}];", i - 1);
+            order.push(format!("[x{i}]"));
+        }
+        order.push(format!("[m{i}]"));
+    }
+    graph + &order.concat() + &format!("concat=n={}:v=1:a=0[v]", order.len())
+}
+
+/// Joins the changed parts of a clip, (file, frames, frames shared with the part before), fading each into the next
+/// where they share frames, and puts the original sound back.
+pub async fn join_parts(ffmpeg: &Path, parts: &[(PathBuf, usize, usize)], sound: Option<&Path>, to: &Path) -> Result<()> {
     if parts.is_empty() {
         bail!("there are no parts to join");
     }
     let mut args: Vec<std::ffi::OsString> = vec![];
-    for (p, _) in parts {
+    for (p, ..) in parts {
         args.extend(["-i".into(), p.as_os_str().to_owned()]);
     }
     if let Some(s) = sound {
         args.extend(["-i".into(), s.as_os_str().to_owned()]);
     }
-    let mut graph = String::new();
-    for (i, (_, skip)) in parts.iter().enumerate() {
-        graph += &format!("[{i}:v]trim=start_frame={skip},setpts=PTS-STARTPTS,fps=24[v{i}];");
-    }
-    for i in 0..parts.len() {
-        graph += &format!("[v{i}]");
-    }
-    graph += &format!("concat=n={}:v=1:a=0[v]", parts.len());
+    let graph = join_graph(&parts.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());
     args.extend(["-filter_complex".into(), graph.into(), "-map".into(), "[v]".into()]);
     if sound.is_some() {
         args.extend(["-map".into(), format!("{}:a:0", parts.len()).into(), "-c:a".into(), "aac".into(), "-b:a".into(), "192k".into(), "-shortest".into()]);
@@ -175,5 +195,60 @@ mod tests {
         let at = |s: f64| out[(s * f64::from(RATE)) as usize * 2];
         assert_eq!((at(1.0), at(3.0), at(9.0)), (0.5, 0.5, 0.5), "outside the part, the original sample for sample");
         assert!((at(5.0) + 0.5).abs() < 1e-6, "inside, the change");
+    }
+
+    #[test]
+    fn parts_are_cut_where_they_share_frames() {
+        let g = join_graph(&[(121, 0), (121, 16), (33, 19)]);
+        for want in [
+            "trim=start_frame=0:end_frame=105,",
+            "[t0][h1]blend=",
+            "trim=start_frame=16:end_frame=102,",
+            "[t1][h2]blend=",
+            "trim=start_frame=19:end_frame=33,",
+            "[m0][x1][m1][x2][m2]concat=n=5",
+        ] {
+            assert!(g.contains(want), "{want} in {g}");
+        }
+        assert_eq!(
+            join_graph(&[(48, 0)]),
+            "[0:v]fps=24,format=yuv420p,setpts=PTS-STARTPTS,split=1[m0s];[m0s]trim=start_frame=0:end_frame=48,setpts=PTS-STARTPTS[m0];[m0]concat=n=1:v=1:a=0[v]"
+        );
+    }
+
+    /// Joins a red part and a blue part with real ffmpeg, when NULL_FFMPEG names one: the join is as long as the frames
+    /// it keeps, and the colour moves from red to blue over the shared frames, never back.
+    #[tokio::test]
+    async fn a_join_fades_from_one_part_to_the_next() {
+        let Some(ffmpeg) = std::env::var_os("NULL_FFMPEG").map(PathBuf::from) else { return };
+        let dir = std::env::temp_dir().join(format!("null-join-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let make = |name: &str, colour: &str, frames: usize| {
+            let p = dir.join(name);
+            let src = format!("color=c={colour}:s=64x36:r=24:d={}", frames as f64 / 24.0);
+            let ok = std::process::Command::new(&ffmpeg)
+                .args(["-v", "error", "-y", "-f", "lavfi", "-i", &src, "-frames:v", &frames.to_string(), "-c:v", "libx264", "-crf", "0", "-pix_fmt", "yuv420p"])
+                .arg(&p)
+                .status()
+                .unwrap();
+            assert!(ok.success());
+            p
+        };
+        let (a, b, out) = (make("a.mp4", "red", 121), make("b.mp4", "blue", 113), dir.join("out.mp4"));
+        join_parts(&ffmpeg, &[(a, 121, 0), (b, 113, 18)], None, &out).await.unwrap();
+        let raw = std::process::Command::new(&ffmpeg)
+            .args(["-v", "error", "-i"])
+            .arg(&out)
+            .args(["-vf", "scale=4:4", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+            .output()
+            .unwrap()
+            .stdout;
+        let reds: Vec<f64> = raw.chunks(48).map(|f| f.chunks(3).map(|p| f64::from(p[0]) - f64::from(p[2])).sum::<f64>() / 16.0).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(reds.len(), 121 + 113 - 18, "frames kept");
+        assert!(reds[..100].iter().all(|r| *r > 150.0) && reds[125..].iter().all(|r| *r < -150.0), "red before the join, blue after");
+        let fade = &reds[103..121];
+        assert!(fade.windows(2).all(|w| w[1] <= w[0] + 2.0), "the fade only moves towards the next part: {fade:?}");
+        assert!(fade[0] > 100.0 && fade[17] < -100.0 && fade[9].abs() < 90.0, "it starts near red, passes the middle and ends near blue: {fade:?}");
     }
 }
