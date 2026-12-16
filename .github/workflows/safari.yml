@@ -1,0 +1,67 @@
+name: Safari
+
+# null's window runs in the system's web engine: Safari's on macOS. This opens the built window in the real Safari of
+# several macOS versions and fails if it cannot start there. The page has no core behind it, so it shows that it is
+# looking for one; what matters is that its code runs.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["apps/desktop/src/**", "apps/desktop/public/**", "apps/desktop/index.html", "apps/desktop/vite.config.ts", "apps/desktop/package*.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, macos-15, macos-15-intel, macos-latest]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - name: Build the window
+        working-directory: apps/desktop
+        run: npm ci && npx vite build
+      - name: Open it in Safari
+        working-directory: apps/desktop
+        run: |
+          echo "macOS $(sw_vers -productVersion), Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)"
+          sudo safaridriver --enable
+          python3 -m pip install -q selenium
+          (cd dist && python3 -m http.server 8123 > /dev/null 2>&1 &)
+          python3 - <<'EOF'
+          import json, sys, time
+          from selenium import webdriver
+          d = webdriver.Safari()
+          try:
+              d.set_window_size(1280, 800)
+              d.get("http://127.0.0.1:8123/index.html")
+              for _ in range(30):
+                  state = d.execute_script("return {started: !!window.__nullStarted, error: window.__bootError || null, text: (document.body.innerText || '').slice(0, 300)}")
+                  if state["started"] or state["error"]:
+                      break
+                  time.sleep(1)
+              d.save_screenshot("safari.png")
+              print(json.dumps(state, indent=1))
+              if not state["started"] or state["error"]:
+                  print(f"::error::the window did not start in Safari: {state['error']}")
+                  sys.exit(1)
+          finally:
+              d.quit()
+          EOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari-${{ matrix.os }}
+          path: apps/desktop/safari.png
+          if-no-files-found: ignore
