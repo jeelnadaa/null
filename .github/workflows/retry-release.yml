@@ -1,0 +1,33 @@
+name: Retry release
+
+# Started by release.yml when GitHub cancelled a build because no machine was free. Waits for that run to end,
+# then runs its cancelled jobs again, and the publishing after them. release.yml stops asking after three attempts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "The release run whose cancelled builds should run again"
+        required: true
+        type: string
+
+permissions:
+  actions: write
+
+jobs:
+  rerun:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Wait, then run the cancelled builds again
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a number"; exit 1; }
+          name=$(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" --json workflowName -q .workflowName)
+          [ "$name" = "Release" ] || { echo "::error::run $RUN is not a release"; exit 1; }
+          while [ "$(gh run view "$RUN" --repo "$GITHUB_REPOSITORY" --json status -q .status)" != "completed" ]; do sleep 30; done
+          sleep 60 # a free machine is more likely a little later
+          gh run rerun "$RUN" --repo "$GITHUB_REPOSITORY" --failed
+          echo "Run $RUN started again: https://github.com/$GITHUB_REPOSITORY/actions/runs/$RUN"

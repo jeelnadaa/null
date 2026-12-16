@@ -24,6 +24,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write # to start retry-release.yml when GitHub gives a build no machine
 
 env:
   CARGO_TERM_COLOR: always
@@ -191,3 +192,15 @@ jobs:
           sha256sum -- * | grep -v latest.json > SHA256SUMS.txt
           gh release upload "$TAG" SHA256SUMS.txt --repo "$REPO" --clobber
           gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+
+  # GitHub sometimes has no machine for a build, mostly for macOS, and cancels it. Such a release is then
+  # started again by retry-release.yml once this run has ended, at most three times. Real failures are not retried.
+  retry:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.outputs.release == 'true' && needs.build.result == 'cancelled' && github.run_attempt < 3 }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask for the cancelled builds to run again
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run retry-release.yml --repo "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"
