@@ -9,7 +9,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | 13 capabilities on a real graphics card | Done |
 | Interface connected to the core | Done |
 | Agents over MCP, with rules and questions | Done |
-| Dictation | Done, except trying it with a live microphone |
+| Dictation | Done. Tried through this laptop's own microphone, which sends only silence to every app (muted below what Windows shows); null now says so |
 | Desktop app: tray, one instance, GPU check and guide | Done on Windows |
 | Automatic updates | Live and signed. Tested with a local server; the first real one comes with the next release |
 | First release | [null 0.1.0](https://github.com/jeelnadaa/null/releases/tag/v0.1.0), 14 December 2026 |
@@ -30,6 +30,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | Before and after for pictures, clips and sounds; a list of versions | Done |
 | Auto asks a small model on the processor when its rules are not sure | Done, 43 of 44 test requests right |
 | GPU checks before every release (`tools/bench/gpu.py`) | Done |
+| Licence | GPL-3.0-or-later |
 | Agents (MCP) can use all of it: each model's settings, painted areas, versions, voices from recordings with your approval | Done, checked over MCP |
 | More models (Wan VACE, rigging) | Planned |
 
@@ -65,6 +66,7 @@ Updated with every step. **Done** means built, tested and pushed.
 - Qwen3-TTS VoiceDesign made a voice from "a deep-voiced old man who speaks slowly": the start and end of the speech sound like the same person (0.82), and "a bright, cheerful young girl" sounds different (0.60).
 - Auto's small model, Qwen3.5 2B on the processor, chose the right task for 43 of 44 everyday requests ("birds chirping in a forest" is a sound; "make it shinier" on a 3D model changes it), in about a second each. Qwen3.5 0.8B got 35. Sending before it answered waited for the answer.
 - Over MCP, an agent saw every model's settings, marked an area of a picture with add_mask, read an asset's versions, and could not lend itself a voice: passing a recording as the voice always asked the person, and a no refused it.
+- Dictation through the real microphone: the computer's own voice said a sentence out loud and null listened on the laptop's microphone array. The microphone sent only silence (loudest -42 dB, average -75 dB, also when recorded with ffmpeg), although Windows showed it unmuted at 66%. Dictation used to end with nothing; it now says the microphone sent only silence and to check its mute key. The test is `python tools/bench/gpu.py mic`.
 - Before and after: a wipe across pictures and across two clips playing together; for sound, switching between before and after kept the moment. Any earlier version can be the "before".
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
@@ -104,7 +106,7 @@ The most graphics memory used was 7.9 GB, by TRELLIS.2 at full detail.
 
 ## Log
 
-- **16 December 2026:** null 0.4.0. The weaving no longer stops while a model loads or a step takes long. Small painted areas are edited up close. Long clips fade where their parts meet. Wan can reuse similar steps, about 1.6 times faster. Qwen3-TTS speaks in the voice of a recording, or in a voice you describe. Before and after for pictures, clips and sounds, and a list of versions. Auto asks Qwen3.5 2B on the processor when its rules are not sure. Agents get the same: every model's settings, add_mask, versions, and voices from recordings only with your yes. The landing page has a not-found page, and releases run cancelled builds again by themselves. GPU checks run before each release.
+- **16 December 2026:** null 0.4.0. The weaving no longer stops while a model loads or a step takes long. Small painted areas are edited up close. Long clips fade where their parts meet. Wan can reuse similar steps, about 1.6 times faster. Qwen3-TTS speaks in the voice of a recording, or in a voice you describe. Before and after for pictures, clips and sounds, and a list of versions. Auto asks Qwen3.5 2B on the processor when its rules are not sure. Dictation says when the microphone sends only silence (0.4.1). Agents get the same: every model's settings, add_mask, versions, and voices from recordings only with your yes. The landing page has a not-found page, and releases run cancelled builds again by themselves. GPU checks run before each release.
 
 - **16 December 2026:** null 0.3.0. Paint where a picture should change. Change one part of a song or sound. Long clips change in parts and keep their sound. Chatterbox speaks in the voice of a recording you may use. Kokoro has 49 voices in eight languages, each downloaded when chosen. 3D models made elsewhere can be changed. Pipelines take a model and settings per step, and start by themselves from a folder, every day or every hour. The bar says "Loading the model" until the first step.
 
