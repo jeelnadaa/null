@@ -24,7 +24,14 @@ Updated with every step. **Done** means built, tested and pushed.
 | Paint where a picture should change; change one part of a song or sound; long clips with their sound | Done, each tried on the graphics card |
 | A voice from a recording (with consent) in Chatterbox; Kokoro's 49 voices in eight languages | Done, each language checked by Whisper |
 | Changing 3D models brought in from elsewhere | Done |
-| More models (Wan VACE, voice cloning, rigging) | Planned |
+| Weaving that keeps moving while a model loads or a slow step runs | Done |
+| Small painted areas edited up close; long clips that fade where their parts meet; Wan reusing similar steps | Done, each checked on the graphics card |
+| Voices from a recording and voices from a description with Qwen3-TTS | Done, checked by voice likeness |
+| Before and after for pictures, clips and sounds; a list of versions | Done |
+| Auto asks a small model on the processor when its rules are not sure | Done, 43 of 44 test requests right |
+| GPU checks before every release (`tools/bench/gpu.py`) | Done |
+| Agents (MCP) can use all of it: each model's settings, painted areas, versions, voices from recordings with your approval | Done, checked over MCP |
+| More models (Wan VACE, rigging) | Planned |
 
 ## What has been tried for real
 
@@ -50,6 +57,15 @@ Updated with every step. **Done** means built, tested and pushed.
 - A brought-in GLB with no picture was changed: the window took a view of it, FLUX 3 Klein changed the view, and TRELLIS.2 built it again.
 - A folder start: a file already in the folder started nothing, a new file started one run, and it never started twice. A daily start set a minute ahead ran once. A folder start for a pipeline that starts from words was refused and switched off.
 - Voice engine version 3 installed from nothing in under a minute.
+- The weaving froze between progress events, for example while a model loaded or during a slow video step. Now the shuttle keeps flying and the bare threads hum while a job runs, in the flat cloth and on the 3D loom; how far the cloth is woven still comes only from the job.
+- A small painted area (a fifth of a 768-pixel picture, "make the apple bright blue"): the edit was made on a 384-pixel crop around it at full size and put back. Outside the area every pixel stayed the original's; inside it changed, with the water drops continuing across the edge.
+- A 9-second clip changed in two parts that share 16 frames: the frames fade from one part into the next, and the largest change from frame to frame near the join (11.6) was smaller than elsewhere in the clip (13.4).
+- Wan 2.2 with "Reuse similar steps" at 0.2 sampled a 2-second clip in 76 s instead of 123 s, and the two clips differed by 5 of 255 on average.
+- Qwen3-TTS Base spoke in the voice of a recording: likeness 0.94 to the recording, against 0.59 for another voice; with or without the recording's words. Changing a sentence kept the voice (0.99). Without the consent tick it was refused.
+- Qwen3-TTS VoiceDesign made a voice from "a deep-voiced old man who speaks slowly": the start and end of the speech sound like the same person (0.82), and "a bright, cheerful young girl" sounds different (0.60).
+- Auto's small model, Qwen3.5 2B on the processor, chose the right task for 43 of 44 everyday requests ("birds chirping in a forest" is a sound; "make it shinier" on a 3D model changes it), in about a second each. Qwen3.5 0.8B got 35. Sending before it answered waited for the answer.
+- Over MCP, an agent saw every model's settings, marked an area of a picture with add_mask, read an asset's versions, and could not lend itself a voice: passing a recording as the voice always asked the person, and a no refused it.
+- Before and after: a wipe across pictures and across two clips playing together; for sound, switching between before and after kept the moment. Any earlier version can be the "before".
 
 ## Measured on an RTX 3070 Ti Laptop (8 GB) with 16 GB of memory
 
@@ -59,6 +75,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | Picture, 1024 × 1024 | FLUX 3 Klein | 47 s |
 | Edit a picture, 768 × 768 | FLUX 3 Klein | 91 s; FLUX.2 Klein 4B 33 s |
 | Change a video, 2 s | Wan 2.2 5B, Draft | 2 min 17 s |
+| Sampling a 2 s video | Wan 2.2 5B, every step / reusing similar steps | 123 s / 76 s |
 | Change a 3D model | FLUX 3 Klein and TRELLIS.2, Draft | 3 min |
 | Song with singing, 40 s | Qwen3.5 4B lyrics and ACE-Step 1.5, Draft | 73 s, change it 21 s |
 | Speech with tags, 7 s | Chatterbox Turbo | 3 s in the app; 22 s from cold |
@@ -78,6 +95,7 @@ Updated with every step. **Done** means built, tested and pushed.
 | Speech, 6 s | Kokoro | 7 s, 22 s from cold |
 | Write down 8 s of speech | Whisper Large v3 | 21 s from cold |
 | Answer, or describe a picture | Qwen3.5 4B | 2 to 10 s |
+| Which task a request asks for, on the processor | Qwen3.5 2B | 1 s, 5 s the first time |
 | Dictation, after letting go | Nemotron and Herald | 0.2 s exact, 0.9 s cleaned up |
 
 The first start of an engine after installing it adds up to two minutes. Heat and other programs matter: with a video render running beside it and the card at 88 °C, the same picture took 46 to 66 s.
@@ -85,6 +103,8 @@ The first start of an engine after installing it adds up to two minutes. Heat an
 The most graphics memory used was 7.9 GB, by TRELLIS.2 at full detail.
 
 ## Log
+
+- **16 December 2026:** null 0.4.0. The weaving no longer stops while a model loads or a step takes long. Small painted areas are edited up close. Long clips fade where their parts meet. Wan can reuse similar steps, about 1.6 times faster. Qwen3-TTS speaks in the voice of a recording, or in a voice you describe. Before and after for pictures, clips and sounds, and a list of versions. Auto asks Qwen3.5 2B on the processor when its rules are not sure. Agents get the same: every model's settings, add_mask, versions, and voices from recordings only with your yes. The landing page has a not-found page, and releases run cancelled builds again by themselves. GPU checks run before each release.
 
 - **16 December 2026:** null 0.3.0. Paint where a picture should change. Change one part of a song or sound. Long clips change in parts and keep their sound. Chatterbox speaks in the voice of a recording you may use. Kokoro has 49 voices in eight languages, each downloaded when chosen. 3D models made elsewhere can be changed. Pipelines take a model and settings per step, and start by themselves from a folder, every day or every hour. The bar says "Loading the model" until the first step.
 

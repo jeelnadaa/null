@@ -27,7 +27,12 @@ cargo test                                              # storage, queue, rules,
 npm test --prefix apps/desktop                          # weaving, routing, statistics, colours
 cargo test -p null-core --test engine -- --ignored      # installs a real engine, about 40 MB
 python tools/bench/all.py                               # every capability on your graphics card
+python tools/bench/gpu.py all                           # before a release: the checks below, on your graphics card
 ```
+
+`tools/bench/gpu.py` checks the work itself, not only that it finishes: a painted edit leaves every pixel outside the painted area as it was, a changed part of a song leaves the rest equal to the original, long clips come back as long as they went in with no jump where their parts meet, voices from recordings sound like the recording, reusing steps makes video faster, and pipelines start by themselves exactly once. It makes its own test home in `target/gpu-home`, linked to the models and engines of your real one (`NULL_REAL`, default `D:/AI-Lab`), runs its own core on port 5191, and never touches your library. The exit code is the number of failures; the files it made stay in `target/gpu-tests`. `python tools/bench/gpu.py clean` removes the test home.
+
+If GitHub has no machine for a build, mostly for macOS, and cancels it, the release runs the cancelled builds again by itself, up to three times ([retry-release.yml](../.github/workflows/retry-release.yml)).
 
 ## Release
 

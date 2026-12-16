@@ -1,5 +1,5 @@
 # null: Product & Technical Specification
-### v0.7, 15 December 2026
+### v0.8, 16 December 2026
 
 > **Status:** specification only. No application code exists and no model has been benchmarked on this laptop yet.
 > Model sizes and licence names were read from Hugging Face on the date above. Anything marked **[bench]** is an expectation that must be measured on this machine before it becomes a default.
@@ -222,8 +222,8 @@ Every type has a way to change a result, made here or brought in, that keeps eve
 
 | Type | How it is changed | What keeps the rest |
 |---|---|---|
-| Picture | FLUX 3 Klein edits it from the words | You may paint where to change; then only that area is taken from the edit, with a soft edge, and every other pixel is the original's. Without painting, null compares the two pictures, widens the changed area a little and puts every other pixel back. Inside the area, the small colour shift editing models add to the whole picture is measured on the pixels that hardly changed and taken away, so no seam shows. A change of most of the picture ("make it night") is left as the model made it. Can be turned off ("Keep everything else") |
-| Video | Wan 2.2 5B redraws the clip from the clip, at 24 frames a second | "How much to change": low keeps motion and layout, high follows the words more. Clips over 5 seconds, up to a minute, are changed 5 seconds at a time and joined; the original sound is put back |
+| Picture | FLUX 3 Klein edits it from the words | You may paint where to change; then only that area is taken from the edit, with a soft edge, and every other pixel is the original's. Without painting, null compares the two pictures, widens the changed area a little and puts every other pixel back. Inside the area, the small colour shift editing models add to the whole picture is measured on the pixels that hardly changed and taken away, so no seam shows. A change of most of the picture ("make it night") is left as the model made it. Can be turned off ("Keep everything else"). A painted area much smaller than the picture is edited up close: a crop around it, with room for the setting, goes to the model at its full size and is put back, so a hand or a face keeps its detail |
+| Video | Wan 2.2 5B redraws the clip from the clip, at 24 frames a second | "How much to change": low keeps motion and layout, high follows the words more. Clips over 5 seconds, up to a minute, are changed 5 seconds at a time; neighbouring parts share 16 frames (two thirds of a second) and fade from one into the next over them, so no jump shows. The last part is only as long as what is left. The original sound is put back |
 | Music, song or sound | The model that made it (ACE-Step or Stable Audio 3) redraws it from the recording, or only a part of it | The same "how much to change", length and words. For a part ("from 0:10 to 0:18"), the model redraws only that part, and null then takes everything outside it from the original, sample for sample, with a short blend at each edge, and saves it losslessly (FLAC) |
 | Speech | The voice that spoke it, sentence by sentence | Only sentences whose words changed are spoken again; the others are copied from the old recording. A voice taken from a recording stays that voice |
 | 3D model | The picture it was made from is edited with FLUX 3 Klein, then rebuilt by TRELLIS.2. A model brought in from elsewhere has no such picture, so the window first takes an evenly lit view of it | The same seed, triangle count and texture size as before. The changed picture is kept, so the next change builds on it |
@@ -235,7 +235,11 @@ Auto picks the best model that is ready. In the composer, **Model** lists every 
 
 Kokoro has 49 voices in eight languages (American and British English, Spanish, French, Hindi, Italian, Brazilian Portuguese, Chinese). Five come with it; each other voice is its own half-megabyte download, made when it is first chosen. Japanese is not offered: its text reader has no ready-made build for Windows on ARM.
 
-Chatterbox Turbo can speak in the voice of a recording from the library: at least 6 seconds of one person, and only after the person ticks "I may use this voice". The result is labelled "voice from a recording", and all spoken results "made voice".
+Chatterbox Turbo and Qwen3-TTS Base can speak in the voice of a recording from the library: at least 6 seconds of one person, and only after the person ticks "I may use this voice". Qwen3-TTS Base copies the voice in ten languages, more closely when null knows the recording's words (speech it made, or up to 20 seconds that were written down). Qwen3-TTS VoiceDesign makes a new voice from a description ("a calm older woman with a low, warm voice"); the seed keeps it the same from sentence to sentence. Neither is chosen by Auto without a recording or a description. The result is labelled "voice from a recording", and all spoken results "made voice".
+
+Wan 2.2 has **Reuse similar steps** (ComfyUI's EasyCache): steps that would change the clip very little are skipped. 0 makes every step; Draft uses 0.3, Quality 0.2, Maximum 0.
+
+**Before and after.** Every changed picture, clip or recording can be compared with any version it came from: a wipe across pictures and clips (the clips play together), and for sound a switch that keeps the moment. The viewer lists the versions, the first one first, and the ones made from this one.
 
 Chatterbox Turbo understands tags in the text: sounds ([laugh] [chuckle] [sigh] [gasp] [groan] [cough] [sniff] [clear throat] [shush] [crying]) happen where they are written; moods ([happy] [angry] [sarcastic] [surprised] [fear] [whispering] [dramatic] [narration] [advertisement]) change how the words after them are said. The composer shows them as buttons that insert the tag at the cursor.
 
@@ -367,7 +371,7 @@ LoRA training (needs more RAM and VRAM headroom), world models (PAN 2 is 27 GB),
 
 1. Attachment type and explicit choices decide first.
 2. A small rule-based matcher reads the prompt (instant, no model).
-3. Only if still unclear, the small CPU model classifies it. It **never evicts a GPU model**.
+3. Only if no rule matched, the small CPU model classifies it: Qwen3.5 2B (1.3 GB), once it is downloaded, held by the engine's grammar to the tasks that fit what is attached. It runs on the processor, so it **never evicts a GPU model**, starts in about 5 s, answers in about 1 s and gives its memory back after 10 minutes unused. On 44 everyday requests it chose 43 right (Qwen3.5 0.8B: 35). Sent before it answered, the request waits for it, 4 s at most. The composer marks a task it chose with "understood".
 4. The plan is always shown before running. Uncertain plans ask one question with buttons.
 
 ### 6.3 Main screens
