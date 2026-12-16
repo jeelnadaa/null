@@ -136,6 +136,11 @@ jobs:
             # what the web view says about itself, to tell a page that failed from a machine that cannot draw it
             log show --last 3m --style compact --predicate 'process CONTAINS "WebKit" OR process == "null"' 2>/dev/null | grep -v -i "fontserv\|sandbox" | tail -400 > webkit.log
             system_profiler SPDisplaysDataType > displays.txt 2>&1
+            # the same machine drawing an ordinary page in Safari's own window: if that is blank too, the machine cannot
+            # draw web pages on screen, and a blank null window says nothing about null
+            pkill -x null 2>/dev/null || true
+            printf '<body style="margin:0;background:#2c5fb4;color:#fff;font:64px system-ui;display:grid;place-items:center;height:100vh">Safari draws</body>' > /tmp/plain.html
+            open -a Safari /tmp/plain.html; sleep 15; screencapture -x safari-window.png; osascript -e 'quit app "Safari"' || true
           fi
           kill %1 2>/dev/null || true
           pkill -f null-core 2>/dev/null; pkill -x null 2>/dev/null; taskkill //IM null.exe //F 2>/dev/null || true
@@ -172,6 +177,7 @@ jobs:
             screen*.png
             webkit.log
             displays.txt
+            safari-window.png
             system.json
             app-out.log
             ${{ github.workspace }}/null-home/logs/*.log
