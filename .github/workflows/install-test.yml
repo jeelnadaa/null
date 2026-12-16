@@ -155,7 +155,19 @@ jobs:
             pid=$(pgrep -x null | head -1); [ -n "$pid" ] && sample "$pid" 3 -file sample.txt > /dev/null 2>&1
             for w in $(pgrep -f com.apple.WebKit.WebContent); do sample "$w" 2 -file "sample-page-$w.txt" > /dev/null 2>&1; done
             # the page's text as a screen reader sees it, which shows what state it is in even if nothing is painted
-            osascript -e 'tell application "System Events" to tell process "null" to get value of every static text of entire contents of window 1' > page-text.txt 2>&1 || true
+            cat > /tmp/ax.applescript <<'AX'
+          tell application "System Events" to tell process "null"
+            set out to ""
+            repeat with e in (entire contents of window 1)
+              try
+                set r to role of e
+                if r is "AXStaticText" or r is "AXHeading" or r is "AXButton" then set out to out & r & ": " & (value of e as text) & (name of e as text) & linefeed
+              end try
+            end repeat
+            return out
+          end tell
+          AX
+            osascript /tmp/ax.applescript > page-text.txt 2>&1 || true
             # the same machine drawing an ordinary page in Safari's own window: if that is blank too, the machine cannot
             # draw web pages on screen, and a blank null window says nothing about null
             pkill -x null 2>/dev/null || true
