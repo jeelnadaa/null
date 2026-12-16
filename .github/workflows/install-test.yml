@@ -29,6 +29,7 @@ jobs:
           - { name: macos-arm64, os: macos-latest, file: "null_*_aarch64.dmg", how: dmg }
           - { name: macos-x64, os: macos-15-intel, file: "null_*_x64.dmg", how: dmg }
           - { name: macos-x64-rosetta, os: macos-latest, file: "null_*_x64.dmg", how: dmg }
+          - { name: macos15-arm64, os: macos-15, file: "null_*_aarch64.dmg", how: dmg }
           - { name: linux-x64-deb, os: ubuntu-22.04, file: "null_*_amd64.deb", how: deb }
           - { name: linux-arm64-deb, os: ubuntu-22.04-arm, file: "null_*_arm64.deb", how: deb }
           - { name: linux-x64-appimage, os: ubuntu-24.04, file: "null_*_amd64.AppImage", how: appimage }
