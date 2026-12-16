@@ -37,9 +37,9 @@ jobs:
         run: |
           echo "macOS $(sw_vers -productVersion), Safari $(defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString)"
           sudo safaridriver --enable
-          python3 -m pip install -q selenium
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q selenium
           (cd dist && python3 -m http.server 8123 > /dev/null 2>&1 &)
-          python3 - <<'EOF'
+          /tmp/v/bin/python - <<'EOF'
           import json, sys, time
           from selenium import webdriver
           d = webdriver.Safari()
