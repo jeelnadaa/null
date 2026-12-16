@@ -339,14 +339,60 @@ fn match_tone(before: &image::RgbaImage, after: &mut image::RgbaImage, mask: &im
     }
 }
 
+/// The part of a picture that a painted edit is made on, (x, y, width, height): what was painted with room around it,
+/// so the model sees the setting. Only when that is much smaller than the picture: the edit model draws what it is given
+/// at its own full size, so a small area keeps far more detail than if the whole picture were redrawn.
+pub fn painted_crop((w, h): (u32, u32), mask: &image::GrayImage) -> Option<(u32, u32, u32, u32)> {
+    let (mw, mh) = mask.dimensions();
+    let (sx, sy) = (f64::from(w) / f64::from(mw), f64::from(h) / f64::from(mh));
+    let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, m) in mask.enumerate_pixels() {
+        if m[0] >= 32 {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+        }
+    }
+    if x1 == 0 {
+        return None;
+    }
+    let (x0, y0, x1, y1) = (f64::from(x0) * sx, f64::from(y0) * sy, f64::from(x1) * sx, f64::from(y1) * sy);
+    let (fw, fh) = (f64::from(w), f64::from(h));
+    let room = 0.4 * (x1 - x0).max(y1 - y0) + 0.04 * fw.max(fh);
+    let least = (0.25 * fw.max(fh)).max(384.0);
+    let side = |a: f64, b: f64, all: f64| -> (u32, u32) {
+        let len = ((b - a) + 2.0 * room).max(least).min(all);
+        let start = ((a + b) / 2.0 - len / 2.0).clamp(0.0, all - len);
+        (start.round() as u32, len.round() as u32)
+    };
+    let ((x, cw), (y, ch)) = (side(x0, x1, fw), side(y0, y1, fh));
+    let (cw, ch) = (cw.min(w - x), ch.min(h - y));
+    (f64::from(cw) * f64::from(ch) < 0.55 * fw * fh).then_some((x, y, cw, ch))
+}
+
+/// Writes the part of the picture a painted edit is made on, if only a part is used. See [`painted_crop`].
+pub fn crop_for_edit(original: &Path, mask: &Path, to: &Path) -> Result<bool> {
+    let before = open_image(original)?;
+    let Some((x, y, w, h)) = painted_crop((before.width(), before.height()), &open_image(mask)?.to_luma8()) else { return Ok(false) };
+    before.crop_imm(x, y, w, h).to_rgba8().save_with_format(to, image::ImageFormat::Png)?;
+    Ok(true)
+}
+
 /// After an edit, keeps only what was painted: the edit inside the painted area, with a soft edge,
-/// and the original everywhere else. White in the mask means change.
+/// and the original everywhere else. White in the mask means change. When the edit was made on a part of the
+/// picture (see [`painted_crop`]), it is put back where that part came from.
 pub fn keep_outside(original: &Path, edited: &Path, mask: &Path) -> Result<()> {
     use image::{Rgba, RgbaImage, imageops};
     let before = open_image(original)?.to_rgba8();
     let (w, h) = before.dimensions();
-    let mut after = imageops::resize(&open_image(edited)?.to_rgba8(), w, h, imageops::FilterType::Lanczos3);
     let painted = open_image(mask)?.to_luma8();
+    let edit = open_image(edited)?.to_rgba8();
+    let mut after = match painted_crop((w, h), &painted) {
+        Some((x, y, cw, ch)) => {
+            let mut whole = before.clone();
+            imageops::replace(&mut whole, &imageops::resize(&edit, cw, ch, imageops::FilterType::Lanczos3), i64::from(x), i64::from(y));
+            whole
+        }
+        None => imageops::resize(&edit, w, h, imageops::FilterType::Lanczos3),
+    };
     let soft = (w.max(h) as f32 / 250.0).max(1.5);
     let m = imageops::blur(&imageops::resize(&painted, w, h, imageops::FilterType::Triangle), soft);
     if m.pixels().all(|p| p[0] < 8) {
@@ -440,6 +486,46 @@ mod tests {
         image::RgbaImage::from_pixel(400, 300, image::Rgba([10, 10, 40, 255])).save(&b).unwrap();
         assert_eq!(keep_rest(&a, &b).unwrap(), 1.0);
     }
+    #[test]
+    fn a_small_painted_area_is_edited_up_close() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, crop, m) = (d.path().join("a.png"), d.path().join("crop.png"), d.path().join("m.png"));
+        let base = image::RgbaImage::from_fn(2000, 1500, |x, y| image::Rgba([(x / 8) as u8, (y / 6) as u8, 90, 255]));
+        base.save(&a).unwrap();
+        // a hand-sized area near the top right, painted on a mask at half size
+        let mut mask = image::GrayImage::new(1000, 750);
+        for y in 150..200 {
+            for x in 750..800 {
+                mask.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+        mask.save(&m).unwrap();
+        let (x, y, w, h) = painted_crop((2000, 1500), &mask).expect("a crop");
+        assert!(x <= 1500 && y <= 300 && x + w >= 1600 && y + h >= 400, "it holds what was painted: {x} {y} {w} {h}");
+        assert!(x + w <= 2000 && y + h <= 1500 && w >= 384 && h >= 384, "inside the picture, and not tiny: {x} {y} {w} {h}");
+        assert!(w * h * 4 < 2000 * 1500, "much smaller than the picture: {w}x{h}");
+        assert!(crop_for_edit(&a, &m, &crop).unwrap());
+        assert_eq!(image::image_dimensions(&crop).unwrap(), (w, h));
+        // the model gives the part back at its own size, here a single colour
+        image::RgbaImage::from_pixel(1024, 1024 * h / w, image::Rgba([250, 10, 10, 255])).save(&crop).unwrap();
+        keep_outside(&a, &crop, &m).unwrap();
+        let out = image::open(&crop).unwrap().to_rgba8();
+        assert_eq!(out.dimensions(), (2000, 1500), "the whole picture comes back");
+        assert_eq!(*out.get_pixel(1550, 350), image::Rgba([250, 10, 10, 255]), "inside, the edit");
+        for (px, py) in [(10, 10), (1990, 1490), (x.saturating_sub(5), y + 5), (1300, 350), (1550, 520)] {
+            assert_eq!(out.get_pixel(px, py), base.get_pixel(px, py), "outside, the original at {px},{py}");
+        }
+        // most of the picture painted: the whole picture is edited, as before
+        let mut most = image::GrayImage::new(100, 100);
+        for y in 10..90 {
+            for x in 10..90 {
+                most.put_pixel(x, y, image::Luma([255]));
+            }
+        }
+        assert_eq!(painted_crop((2000, 1500), &most), None);
+        assert_eq!(painted_crop((2000, 1500), &image::GrayImage::new(10, 10)), None, "nothing painted");
+    }
+
     #[test]
     fn only_the_painted_part_changes() {
         let d = tempfile::tempdir().unwrap();

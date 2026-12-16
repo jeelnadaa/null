@@ -9,7 +9,8 @@
   "width": 832,
   "height": 480,
   "frames": 81,
-  "steps": 20
+  "steps": 20,
+  "reuse": 0.2
  },
  "stages": [
   {
@@ -21,7 +22,9 @@
     "neg",
     "vae",
     "latent",
-    "unet"
+    "unet",
+    "shift",
+    "fast"
    ]
   },
   {
@@ -116,11 +119,24 @@
     "shift": 8
    }
   },
+  "fast": {
+   "class_type": "EasyCache",
+   "inputs": {
+    "model": [
+     "shift",
+     0
+    ],
+    "reuse_threshold": "$reuse",
+    "start_percent": 0.15,
+    "end_percent": 0.95,
+    "verbose": false
+   }
+  },
   "sample": {
    "class_type": "KSampler",
    "inputs": {
     "model": [
-     "shift",
+     "fast",
      0
     ],
     "positive": [

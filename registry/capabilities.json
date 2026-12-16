@@ -594,15 +594,18 @@
      "settings": {
       "draft": {
        "frames": 33,
-       "steps": 12
+       "steps": 12,
+       "reuse": 0.3
       },
       "quality": {
        "frames": 49,
-       "steps": 20
+       "steps": 20,
+       "reuse": 0.2
       },
       "maximum": {
        "frames": 81,
-       "steps": 30
+       "steps": 30,
+       "reuse": 0
       }
      },
      "params": [
@@ -646,6 +649,17 @@
        "default": 20,
        "unit": "",
        "help": ""
+      },
+      {
+       "id": "reuse",
+       "label": "Reuse similar steps",
+       "kind": "number",
+       "min": 0,
+       "max": 0.5,
+       "step": 0.05,
+       "default": 0.2,
+       "unit": "",
+       "help": "Skips steps that would change the clip very little. 0 makes every step. Higher is faster, with a little less detail."
       },
       {
        "id": "negative",
@@ -710,15 +724,18 @@
      "settings": {
       "draft": {
        "frames": 33,
-       "steps": 12
+       "steps": 12,
+       "reuse": 0.3
       },
       "quality": {
        "frames": 49,
-       "steps": 20
+       "steps": 20,
+       "reuse": 0.2
       },
       "maximum": {
        "frames": 81,
-       "steps": 30
+       "steps": 30,
+       "reuse": 0
       }
      },
      "params": [
@@ -762,6 +779,17 @@
        "default": 20,
        "unit": "",
        "help": ""
+      },
+      {
+       "id": "reuse",
+       "label": "Reuse similar steps",
+       "kind": "number",
+       "min": 0,
+       "max": 0.5,
+       "step": 0.05,
+       "default": 0.2,
+       "unit": "",
+       "help": "Skips steps that would change the clip very little. 0 makes every step. Higher is faster, with a little less detail."
       },
       {
        "id": "negative",
@@ -825,13 +853,16 @@
      "workflow": "video.revise@wan-2.2-5b",
      "settings": {
       "draft": {
-       "steps": 12
+       "steps": 12,
+       "reuse": 0.3
       },
       "quality": {
-       "steps": 20
+       "steps": 20,
+       "reuse": 0.2
       },
       "maximum": {
-       "steps": 30
+       "steps": 30,
+       "reuse": 0
       }
      },
      "params": [
@@ -856,6 +887,17 @@
        "default": 20,
        "unit": "",
        "help": ""
+      },
+      {
+       "id": "reuse",
+       "label": "Reuse similar steps",
+       "kind": "number",
+       "min": 0,
+       "max": 0.5,
+       "step": 0.05,
+       "default": 0.2,
+       "unit": "",
+       "help": "Skips steps that would change the clip very little. 0 makes every step. Higher is faster, with a little less detail."
       },
       {
        "id": "seed",
@@ -1131,6 +1173,233 @@
        "label": "Saving",
        "bar": "estimated"
       }
+     ]
+    },
+    {
+     "model": "qwen3-tts-base",
+     "engine": "voice",
+     "does": "Speaks in the voice of a recording, in ten languages. A recording whose words null knows (speech made by null, or up to 20 seconds that were written down) is copied more closely.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "sample",
+       "label": "Voice from a recording",
+       "kind": "recording",
+       "help": "Speaks in the voice of a recording from the library, at least 6 seconds of one person talking clearly."
+      },
+      {
+       "id": "consent",
+       "label": "I may use this voice",
+       "kind": "toggle",
+       "default": false,
+       "help": "It is my own voice, or its owner agreed. Needed for a voice from a recording."
+      },
+      {
+       "id": "language",
+       "label": "Language",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "Detect by itself",
+         "does": ""
+        },
+        {
+         "value": "english",
+         "label": "English",
+         "does": ""
+        },
+        {
+         "value": "chinese",
+         "label": "Chinese",
+         "does": ""
+        },
+        {
+         "value": "japanese",
+         "label": "Japanese",
+         "does": ""
+        },
+        {
+         "value": "korean",
+         "label": "Korean",
+         "does": ""
+        },
+        {
+         "value": "german",
+         "label": "German",
+         "does": ""
+        },
+        {
+         "value": "french",
+         "label": "French",
+         "does": ""
+        },
+        {
+         "value": "spanish",
+         "label": "Spanish",
+         "does": ""
+        },
+        {
+         "value": "italian",
+         "label": "Italian",
+         "does": ""
+        },
+        {
+         "value": "portuguese",
+         "label": "Portuguese",
+         "does": ""
+        },
+        {
+         "value": "russian",
+         "label": "Russian",
+         "does": ""
+        }
+       ],
+       "default": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 12000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "required": [
+      "sample"
+     ]
+    },
+    {
+     "model": "qwen3-tts-design",
+     "engine": "voice",
+     "does": "A new voice made from your description, in ten languages.",
+     "workflow": null,
+     "settings": {},
+     "params": [
+      {
+       "id": "design",
+       "label": "The voice",
+       "kind": "text",
+       "lines": 2,
+       "help": "Who is speaking: age, kind of voice, how they sound. For example: a calm older woman with a low, warm voice.",
+       "placeholder": "A calm older woman with a low, warm voice"
+      },
+      {
+       "id": "language",
+       "label": "Language",
+       "kind": "choice",
+       "options": [
+        {
+         "value": "",
+         "label": "Detect by itself",
+         "does": ""
+        },
+        {
+         "value": "english",
+         "label": "English",
+         "does": ""
+        },
+        {
+         "value": "chinese",
+         "label": "Chinese",
+         "does": ""
+        },
+        {
+         "value": "japanese",
+         "label": "Japanese",
+         "does": ""
+        },
+        {
+         "value": "korean",
+         "label": "Korean",
+         "does": ""
+        },
+        {
+         "value": "german",
+         "label": "German",
+         "does": ""
+        },
+        {
+         "value": "french",
+         "label": "French",
+         "does": ""
+        },
+        {
+         "value": "spanish",
+         "label": "Spanish",
+         "does": ""
+        },
+        {
+         "value": "italian",
+         "label": "Italian",
+         "does": ""
+        },
+        {
+         "value": "portuguese",
+         "label": "Portuguese",
+         "does": ""
+        },
+        {
+         "value": "russian",
+         "label": "Russian",
+         "does": ""
+        }
+       ],
+       "default": "",
+       "help": ""
+      },
+      {
+       "id": "seed",
+       "label": "Seed",
+       "kind": "seed",
+       "help": "The same seed and words give the same result. Leave it empty for a new one each time."
+      }
+     ],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 12000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ],
+     "required": [
+      "design"
      ]
     },
     {
@@ -2277,6 +2546,64 @@
      "model": "qwen3-tts-custom",
      "engine": "voice",
      "does": "For speech made by null: speaks only the sentences you changed, in the same voice.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 6000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
+    },
+    {
+     "model": "qwen3-tts-base",
+     "engine": "voice",
+     "does": "For speech made in the voice of a recording with Qwen3-TTS: speaks only the sentences you changed, in the same voice.",
+     "workflow": null,
+     "settings": {},
+     "params": [],
+     "phases": [
+      {
+       "id": "load",
+       "ms": 14000,
+       "label": "Loading into memory",
+       "bar": "estimated"
+      },
+      {
+       "id": "generate",
+       "ms": 6000,
+       "label": "Speaking",
+       "bar": "estimated",
+       "unit": "seconds"
+      },
+      {
+       "id": "save",
+       "ms": 300,
+       "label": "Saving",
+       "bar": "estimated"
+      }
+     ]
+    },
+    {
+     "model": "qwen3-tts-design",
+     "engine": "voice",
+     "does": "For speech in a voice made from a description: speaks only the sentences you changed, in the same voice.",
      "workflow": null,
      "settings": {},
      "params": [],

@@ -19,6 +19,7 @@ pub mod registry;
 pub mod system;
 pub mod tools;
 pub mod types;
+pub mod understand;
 pub mod util;
 
 use anyhow::{Context, Result};
@@ -56,6 +57,8 @@ pub struct Core {
     pub desk: agents::Desk,
     pub ear: dictation::Ear,
     pub pipelines: pipelines::Pipelines,
+    /// the small model that tells what a request asks for
+    pub understanding: tokio::sync::Mutex<understand::Understanding>,
     /// the live state of the card null works on
     pub gpu: watch::Sender<gpu::Gpu>,
     pub gpus: Mutex<Vec<gpu::Gpu>>,
@@ -111,6 +114,7 @@ impl Core {
             desk: Default::default(),
             ear: Default::default(),
             pipelines: Default::default(),
+            understanding: Default::default(),
             gpu: watch::channel(first).0,
             gpus: Mutex::new(gpus),
             key: (0..4).map(|_| format!("{:016x}", rand::random::<u64>())).collect(),
@@ -157,6 +161,7 @@ impl Core {
         tokio::spawn(self.clone().work());
         tokio::spawn(self.clone().watch_card());
         tokio::spawn(self.clone().watch_triggers());
+        tokio::spawn(self.clone().rest_understanding());
         let core = self.clone();
         tokio::spawn(async move {
             let all = gpu::all().await;
@@ -186,6 +191,7 @@ impl Core {
         if let Ok(mut lane) = tokio::time::timeout(Duration::from_secs(3), self.lane.lock()).await {
             lane.stop().await;
         }
+        self.stop_understanding().await;
     }
 
     pub fn port(&self) -> u16 {

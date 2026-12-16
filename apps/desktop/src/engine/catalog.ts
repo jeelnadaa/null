@@ -17,7 +17,7 @@ export type Param =
   | { id: string; label: string; kind: 'toggle'; default: boolean; help?: string }
   | { id: string; label: string; kind: 'seed'; help?: string };
 /** One model that can do it, best first. */
-export interface Way { model: string; engine: string; does: string; params: Param[]; phases: Phase[]; maximumPhases?: Phase[]; draft?: boolean; also?: string[]; engineVersion?: string }
+export interface Way { model: string; engine: string; does: string; params: Param[]; phases: Phase[]; maximumPhases?: Phase[]; draft?: boolean; also?: string[]; engineVersion?: string; /** settings it cannot do without, so it is not chosen by itself */ required?: string[] }
 export interface Capability { id: string; kind: Kind; label: string; hint: string; does: string; needs: Kind | 'text' | null; vramMb: number; revises?: boolean; ways: Way[] }
 /** The same list the core works from, so the window never offers what it cannot do. */
 export const CAPABILITIES = data.capabilities as unknown as Capability[];
@@ -35,9 +35,10 @@ export const wayOf = (cap: string, model: string) => capability(cap)?.ways.find(
 /** All the models a way needs: its own, any helpers, and any that a chosen setting adds, such as a voice. */
 export const modelsOf = (w: Way, values: Record<string, unknown> = {}) => [w.model, ...(w.also ?? []), ...w.params.flatMap((p) => (p.kind === 'choice' ? [p.options.find((o) => o.value === String(values[p.id] ?? p.default))?.needs].filter((x): x is string => Boolean(x)) : []))];
 
-/** The model a job would get: in Draft the quick one if it is ready, otherwise the best that is ready. */
+/** The model a job would get: in Draft the quick one if it is ready, otherwise the best that is ready.
+ *  A way that needs a setting, such as a recording for its voice, is only chosen by name, as the core does. */
 export function choose(c: Capability, quality: Quality, ready: Set<string>, commercial: boolean): Way | undefined {
-  const allowed = c.ways.filter((w) => !commercial || modelsOf(w).every((m) => modelById(m)?.licence !== 'noncommercial')), order = quality === 'draft' ? [...allowed].sort((a, b) => Number(Boolean(b.draft)) - Number(Boolean(a.draft))) : allowed;
+  const allowed = c.ways.filter((w) => !w.required?.length && (!commercial || modelsOf(w).every((m) => modelById(m)?.licence !== 'noncommercial'))), order = quality === 'draft' ? [...allowed].sort((a, b) => Number(Boolean(b.draft)) - Number(Boolean(a.draft))) : allowed;
   return order.find((w) => modelsOf(w).every((m) => ready.has(m))) ?? allowed[0];
 }
 export const usual = (w: Way, q: Quality) => ((q === 'maximum' && w.maximumPhases?.length ? w.maximumPhases : w.phases) ?? []).reduce((t, p) => t + p.ms, 0);
@@ -65,7 +66,10 @@ const RULES: [RegExp, string[]][] = [
 export const REVISE: Record<string, string> = { image: 'image.edit', video: 'video.revise', audio: 'audio.revise', '3d': '3d.revise', language: 'language.revise' };
 
 /** SPEC §6.2: explicit choice, then attachment, then rules. Returns how sure it is, so the plan can say so. */
-export function route(prompt: string, forced: Kind | 'auto', attached?: Kind): { capability: string; sure: boolean } {
+/** The model that understands a request when the rules below do not match it. It runs on the processor, in the core. */
+export const UNDERSTANDS = 'qwen3.5-2b';
+/** The task some words ask for. `guess` says that no rule matched, so the small model may know better. */
+export function route(prompt: string, forced: Kind | 'auto', attached?: Kind): { capability: string; sure: boolean; guess?: boolean } {
   const fits = (c: Capability | undefined): c is Capability => Boolean(c && (!c.needs || c.needs === attached) && (c.needs || !attached || !c.revises) && (forced === 'auto' || c.kind === forced));
   const hit = RULES.filter(([r]) => r.test(prompt)).flatMap(([, ids]) => ids).map(capability).find(fits);
   if (hit) return { capability: hit.id, sure: true };
@@ -74,6 +78,6 @@ export function route(prompt: string, forced: Kind | 'auto', attached?: Kind): {
     return { capability: (same.find((c) => attached && c.needs === attached) ?? same.find((c) => !c.needs) ?? same[0]!).id, sure: true };
   }
   // with something attached and words that are not a question, the words describe a change to it
-  if (attached && REVISE[attached] && capability(REVISE[attached])) return { capability: REVISE[attached], sure: Boolean(prompt) };
-  return { capability: 'image.generate', sure: prompt.trim().split(/\s+/).length > 2 };
+  if (attached && REVISE[attached] && capability(REVISE[attached])) return { capability: REVISE[attached], sure: Boolean(prompt), guess: true };
+  return { capability: 'image.generate', sure: prompt.trim().split(/\s+/).length > 2, guess: true };
 }

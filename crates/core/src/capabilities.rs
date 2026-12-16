@@ -40,6 +40,13 @@ pub struct Param {
     pub min: Option<f64>,
     #[serde(default)]
     pub max: Option<f64>,
+    #[serde(default)]
+    pub step: Option<f64>,
+    #[serde(default)]
+    pub unit: String,
+    /// what it does, in a sentence for people and agents
+    #[serde(default)]
+    pub help: String,
 }
 
 /// One model that can do the job, and how to ask it.
@@ -67,6 +74,9 @@ pub struct Way {
     /// the engine must be at least this version
     #[serde(default)]
     pub engine_version: Option<String>,
+    /// settings it cannot do without, such as a recording to take a voice from
+    #[serde(default)]
+    pub required: Vec<String>,
 }
 impl Way {
     pub fn phases(&self, quality: &str) -> Vec<Phase> {

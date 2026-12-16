@@ -158,7 +158,17 @@ impl Core {
 
     /// Checks the files that settings point at: a painted area must exist, and a voice taken from a recording needs
     /// a long enough recording and the person's word that they may use it.
-    fn check_files(&self, cap: &Capability, s: &crate::types::Params, source: Option<&Asset>) -> Result<(), Refusal> {
+    fn check_files(&self, cap: &Capability, model: &str, s: &crate::types::Params, source: Option<&Asset>) -> Result<(), Refusal> {
+        let way = cap.ways.iter().find(|w| w.model == model);
+        for need in way.map(|w| w.required.as_slice()).unwrap_or_default() {
+            if !given(s, need) {
+                return bad(match need.as_str() {
+                    "sample" => "Choose a recording from the library for the voice to speak in.".to_string(),
+                    "design" => "Describe the voice: who is speaking, and how they sound.".to_string(),
+                    other => format!("{model} needs “{other}”."),
+                });
+            }
+        }
         if let Some(id) = s.get("mask").and_then(Value::as_str)
             && !self.mask_path(id).is_file()
         {
@@ -219,7 +229,13 @@ impl Core {
         {
             return Ok(w);
         }
-        let mut ways: Vec<&Way> = cap.ways.iter().filter(allowed).collect();
+        // a way that needs a setting, such as a recording for its voice, only when that setting is given;
+        // and when a recording or a described voice is given, a way that uses it
+        let uses = |w: &Way, k: &str| !given(&ask.params, k) || w.params.iter().any(|p| p.id == k);
+        let mut ways: Vec<&Way> = cap.ways.iter().filter(allowed).filter(|w| w.required.iter().all(|k| given(&ask.params, k))).collect();
+        if ways.iter().any(|w| uses(w, "sample") && uses(w, "design")) {
+            ways.retain(|w| uses(w, "sample") && uses(w, "design"));
+        }
         if quality == "draft" {
             ways.sort_by_key(|w| !w.draft); // the quick one first
         }
@@ -281,7 +297,7 @@ impl Core {
             settings.insert("text".into(), text.clone());
         }
         capabilities::check(&settings).map_err(Refusal::Bad)?;
-        self.check_files(cap, &settings, source.as_ref())?;
+        self.check_files(cap, &way.model, &settings, source.as_ref())?;
 
         let needed = needs(way, &settings);
         let missing: Vec<&str> = needed.iter().map(String::as_str).filter(|m| !self.downloads.ready(m)).collect();
@@ -529,6 +545,20 @@ impl Core {
                         .await
                         .map_err(|e| Trouble::Input(format!("“{}” could not be read: {e}", a.name)))?;
                     task.params.insert("sample".into(), json!(to));
+                    // what is said in it, when null knows: a voice is copied more closely with its words
+                    if let Some(words) = a.text.as_deref().map(str::trim).filter(|t| !t.is_empty() && a.seconds.unwrap_or(f64::MAX) <= 20.0) {
+                        task.params.insert("sample_text".into(), json!(words));
+                    }
+                }
+                // a small painted area: only the part around it is edited, so the model draws it at full size
+                if job.capability == "image.edit"
+                    && let (Some(id), Some((a, original))) = (task.params.get("mask").and_then(Value::as_str), task.source.clone())
+                {
+                    let (mask, crop) = (self.mask_path(id), self.paths.work().join(format!("{}-crop.png", job.id)));
+                    let (from, to) = (original.clone(), crop.clone());
+                    if tokio::task::spawn_blocking(move || crate::assets::crop_for_edit(&from, &mask, &to)).await.map_err(|e| anyhow!(e))?? {
+                        task.source = Some((a, crop));
+                    }
                 }
                 if job.capability == "video.revise" {
                     self.change_clip(&mut lane, engine, &task, &reporter).await
@@ -541,6 +571,7 @@ impl Core {
                 () = reporter.keep_time() => unreachable!("the clock never stops first"),
             }
         };
+        let _ = std::fs::remove_file(self.paths.work().join(format!("{}-crop.png", job.id)));
         let result = match result {
             Ok(o) => self.finish(&job, o, started).await.map_err(Trouble::from),
             Err(e) => Err(e),
@@ -991,6 +1022,11 @@ fn needs(way: &Way, settings: &crate::types::Params) -> Vec<String> {
     way.models().map(String::from).chain(way.chosen_models(settings)).collect()
 }
 
+/// Whether a setting was given: not missing, not empty.
+fn given(p: &crate::types::Params, k: &str) -> bool {
+    p.get(k).is_some_and(|v| v.as_str().map_or(!v.is_null(), |t| !t.trim().is_empty()))
+}
+
 /// Seconds as minutes and seconds, such as 1:05.
 fn clock(s: f64) -> String {
     let s = s.round() as i64;
@@ -1026,7 +1062,7 @@ fn fit_to(cap: &Capability, p: &mut crate::types::Params, a: &Asset) {
                 p.insert("lyrics".into(), old.get("lyrics").cloned().unwrap_or(json!("[Instrumental]")));
             }
             // speech: the worker needs the old sentences and voice
-            for k in ["voice", "language", "style", "speed", "temperature", "sample"] {
+            for k in ["voice", "language", "style", "speed", "temperature", "sample", "design"] {
                 if let Some(v) = old.get(k).filter(|_| !p.contains_key(k)) {
                     p.insert(k.into(), v.clone());
                 }

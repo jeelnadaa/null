@@ -77,12 +77,13 @@ export function jobLine(j: Job): string {
 
 // ------------------------------------------------------------------ overlays
 export function Dialog({ open, onClose, label, className = '', children }: { open: boolean; onClose: () => void; label: string; className?: string; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const ref = useRef<HTMLDialogElement>(null), isOpen = useRef(open);
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
+  isOpen.current = open;
   useEffect(() => { const d = ref.current; if (!d) return; if (open && !d.open) d.showModal(); if (!open && d.open) d.close(); }, [open, mounted]);
   if (!mounted) return null;
-  return <dialog ref={ref} className={className} aria-label={label} closedby="any" onClose={() => { onClose(); setTimeout(() => setMounted(false), 320); }}>{children}</dialog>;
+  return <dialog ref={ref} className={className} aria-label={label} closedby="any" onClose={() => { onClose(); setTimeout(() => { if (!isOpen.current) setMounted(false); }, 320); }}>{children}</dialog>;
 }
 /** A button with a menu. Arrow keys move, Esc closes, focus returns to the button. */
 export function Menu({ label, icon = 'more', items }: { label: string; icon?: IconName; items: ({ text: string; icon?: IconName; run: () => void } | 'line')[] }) {

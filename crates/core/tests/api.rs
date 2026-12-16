@@ -205,3 +205,105 @@ async fn statistics_hold_no_words() {
     }
     assert_eq!(l.own("GET", "/v1/runs?since=0", Value::Null).await.1["runs"], json!([]));
 }
+
+#[tokio::test]
+async fn a_voice_that_needs_a_recording_or_a_description_is_only_chosen_with_one() {
+    let l = lab().await;
+    let speak = |model: Option<&str>, params: Value| json!({"capability": "audio.speak", "prompt": "Hello there.", "model": model, "params": params});
+    let (code, v) = l.own("POST", "/v1/jobs", speak(Some("qwen3-tts-base"), json!({}))).await;
+    assert_eq!(code, 400, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("Choose a recording"), "{v}");
+    let (code, v) = l.own("POST", "/v1/jobs", speak(Some("qwen3-tts-design"), json!({"design": "  "}))).await;
+    assert!(code == 400 && v["error"].as_str().unwrap().contains("Describe the voice"), "{v}");
+    // with a description it is accepted, and only the model is missing
+    let (code, v) = l.own("POST", "/v1/jobs", speak(Some("qwen3-tts-design"), json!({"design": "a calm older woman"}))).await;
+    assert_eq!((code, v["code"].as_str()), (409, Some("model_required")), "{v}");
+    assert!(v.to_string().contains("qwen3-tts-design"), "{v}");
+    // left to choose, null never picks a voice that needs what was not given
+    let (code, v) = l.own("POST", "/v1/jobs", speak(None, json!({}))).await;
+    assert_eq!(code, 409, "{v}");
+    assert!(!v.to_string().contains("qwen3-tts-base") && !v.to_string().contains("qwen3-tts-design"), "{v}");
+    // and given a description, picks the voice that uses it
+    let (code, v) = l.own("POST", "/v1/jobs", speak(None, json!({"design": "a cheerful child"}))).await;
+    assert!(code == 409 && v.to_string().contains("qwen3-tts-design"), "{v}");
+}
+
+#[tokio::test]
+async fn an_agent_paints_areas_sees_settings_and_versions_and_only_the_person_lends_a_voice() {
+    let l = lab().await;
+    l.core.connect("robot", None, None).unwrap();
+    let lab_ = &l;
+    let tool = |name: &str, body: Value| {
+        let path = format!("/v1/tools/{name}");
+        async move { lab_.ask("POST", &path, &lab_.core.key, body, &[("x-null-agent", "robot")]).await }
+    };
+    // every model's real settings, with the ones it cannot do without
+    let (_, caps) = tool("list_capabilities", json!({})).await;
+    let speak = caps["data"]["capabilities"].as_array().unwrap().iter().find(|c| c["id"] == "audio.speak").unwrap();
+    let base = speak["models"].as_array().unwrap().iter().find(|m| m["model"] == "qwen3-tts-base").unwrap();
+    let sample = base["settings"].as_array().unwrap().iter().find(|s| s["id"] == "sample").unwrap();
+    assert_eq!((sample["kind"].as_str(), sample["required"].as_bool()), (Some("recording"), Some(true)), "{sample}");
+    assert!(sample["how"].as_str().unwrap().contains("asked"));
+    // an area to change, as boxes
+    let (code, m) = tool("add_mask", json!({"areas": [{"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.3}]})).await;
+    assert_eq!(code, 200, "{m}");
+    let painted = image::open(l.core.mask_path(m["data"]["mask"].as_str().unwrap())).unwrap().to_luma8();
+    assert_eq!((painted.get_pixel(300, 400)[0], painted.get_pixel(900, 900)[0]), (255, 0));
+    assert_eq!(tool("add_mask", json!({"areas": []})).await.0, 422);
+    // versions: a picture made from another one
+    let (first, second) = (l.picture("first.png").await, l.picture("second.png").await);
+    let mut b = l.core.asset(second["id"].as_str().unwrap()).unwrap().unwrap();
+    (b.from, b.how) = (Some(first["id"].as_str().unwrap().into()), Some("Edited".into()));
+    l.core.save_asset(&b).unwrap();
+    let (_, seen) = tool("get_asset", json!({"id": b.id})).await;
+    assert_eq!(seen["data"]["versions"]["madeFrom"][0]["id"], first["id"], "{seen}");
+    let (_, seen) = tool("get_asset", json!({"id": first["id"]})).await;
+    assert_eq!(seen["data"]["versions"]["madeFromThis"][0]["id"], json!(b.id), "{seen}");
+    // a voice from a recording: the agent's own word counts for nothing, the person is asked
+    let wav = {
+        let (rate, n) = (16_000u32, 16_000u32 * 7);
+        let mut w = b"RIFF".to_vec();
+        w.extend((36 + n * 2).to_le_bytes());
+        w.extend(b"WAVEfmt ");
+        w.extend(16u32.to_le_bytes());
+        w.extend(1u16.to_le_bytes());
+        w.extend(1u16.to_le_bytes());
+        w.extend(rate.to_le_bytes());
+        w.extend((rate * 2).to_le_bytes());
+        w.extend(2u16.to_le_bytes());
+        w.extend(16u16.to_le_bytes());
+        w.extend(b"data");
+        w.extend((n * 2).to_le_bytes());
+        w.extend((0..n).flat_map(|i| (((i as f32 / 20.0).sin() * 8000.0) as i16).to_le_bytes()));
+        w
+    };
+    let form = reqwest::multipart::Form::new().part("file", reqwest::multipart::Part::bytes(wav).file_name("voice.wav"));
+    let r: Value = l.http.post(format!("{}/v1/assets", l.url)).bearer_auth(&l.core.key).multipart(form).send().await.unwrap().json().await.unwrap();
+    let voice = r["assets"][0]["id"].clone();
+    assert!(voice.is_string(), "the recording came in: {r}");
+    let body = json!({"capability": "audio.speak", "prompt": "Hello.", "model": "chatterbox-turbo", "params": {"sample": voice, "consent": true}});
+    for yes in [false, true] {
+        let reply = async {
+            for _ in 0..500 {
+                if let Some(q) = l.core.desk.open().pop() {
+                    assert!(q.summary.contains("voice of") && q.detail.contains("owner agreed"), "{} / {}", q.summary, q.detail);
+                    return l.own("POST", &format!("/v1/approvals/{}", q.id), json!({"yes": yes})).await.0;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            0
+        };
+        let ((code, v), answered) = tokio::join!(tool("create", body.clone()), reply);
+        assert_eq!(answered, 200, "the person was asked: {v}");
+        let said = v.to_string();
+        if yes {
+            assert!(!said.contains("did not allow") && !said.contains("may use"), "after a yes, consent is given: {said}");
+        } else {
+            assert_eq!(code, 422, "{said}");
+            assert!(said.contains("did not allow"), "{said}");
+        }
+    }
+    // without a capability and without the small model, the agent is told to name one
+    let (code, v) = tool("create", json!({"prompt": "birds in a forest"})).await;
+    assert!(code == 422 && v.to_string().contains("Name the capability"), "{v}");
+}

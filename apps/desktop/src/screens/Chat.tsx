@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CAPABILITIES, capability, choose, engineOf, labelOf, MODELS, modelById, modelsOf, route, SPEECH_TAGS, usesOf, usual, wayOf, type Capability, type Way } from '../engine/catalog';
+import { CAPABILITIES, capability, choose, engineOf, labelOf, MODELS, modelById, modelsOf, route, SPEECH_TAGS, UNDERSTANDS, usesOf, usual, wayOf, type Capability, type Way } from '../engine/catalog';
 import { usePrefs } from '../engine/prefs';
 import { learned, preview, projectName, useLab } from '../engine/store';
 import type { Asset, Job, Kind, Message, Quality, Thread } from '../engine/types';
@@ -134,8 +134,20 @@ function Wall({ messages, onShow }: { messages: Message[]; onShow: (id: string) 
 const KINDS = ['image', 'video', 'audio', '3d', 'language'] as const;
 type Pill = Kind | 'auto' | 'other';
 
+/** When Auto only guessed the task and the model that understands words is not here, it says so and offers it. */
+function Guessing({ show }: { show: boolean }) {
+  const lab = useLab(), m = modelById(UNDERSTANDS), d = lab.downloads[UNDERSTANDS];
+  if (!show || !m || lab.ready.has(UNDERSTANDS)) return null;
+  const going = d && d.state !== 'paused' && d.state !== 'failed', share = (d?.done ?? 0) / Math.max(1, m.size);
+  return going ? <span className="guessing soft"><span>Getting {m.name}</span><span className="guess-bar"><Bar size="thin" value={share} label={`Downloading ${m.name}`} /></span><span className="mono">{Math.round(share * 100)}%</span></span>
+    : <button type="button" className="link-btn soft guessing" data-tip={`Auto guessed this task from simple rules. ${m.name} (${bytes(m.size)}) reads your words on the processor and chooses better.`} onClick={() => lab.download(UNDERSTANDS)}>Guessed · understand better, {bytes(m.size)}</button>;
+}
+
+/** Asks the core's small model which task some words ask for. Null when it cannot tell. */
+const understand = (text: string, attached?: Kind) => call<{ capability: string | null }>('POST', 'understand', { text, attached }).then((v) => v.capability).catch(() => null);
+
 function Composer() {
-  const lab = useLab(), ui = useUi(), p = usePrefs(), [text, setText] = useState(''), [forced, setForced] = useState<Kind | 'auto'>('auto'), [quality, setQuality] = useState<Quality>('quality'), [cap, setCap] = useState<string | null>(null), [picked, setPicked] = useState<string | null>(null), [values, setValues] = useState<Record<string, Record<string, unknown>>>({}), [open, setOpen] = useState(false), [pipeId, setPipe] = useState<string | null>(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
+  const lab = useLab(), ui = useUi(), p = usePrefs(), [text, setText] = useState(''), [understood, setUnderstood] = useState<{ text: string; attached?: Kind; capability: string } | null>(null), asking = useRef<{ text: string; answer: Promise<string | null> } | null>(null), [forced, setForced] = useState<Kind | 'auto'>('auto'), [quality, setQuality] = useState<Quality>('quality'), [cap, setCap] = useState<string | null>(null), [picked, setPicked] = useState<string | null>(null), [values, setValues] = useState<Record<string, Record<string, unknown>>>({}), [open, setOpen] = useState(false), [pipeId, setPipe] = useState<string | null>(null), [over, setOver] = useState(false), [busy, setBusy] = useState(false), box = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null);
   const att = lab.assets.find((a) => a.id === lab.attached), project = lab.projects.find((x) => x.id === lab.project);
   // a model chosen by hand decides the task: the one asked for if it can do it, otherwise the first it can do with what is attached
   const plan = useMemo(() => {
@@ -144,8 +156,17 @@ function Composer() {
       const keep = cap ? can.find((c) => c.id === cap) : undefined, hit = route(text, 'auto', att?.kind).capability;
       return { capability: (keep ?? can.find((c) => c.id === hit) ?? can.find((c) => fits(c) && (!att || c.needs === att.kind)) ?? can.find(fits) ?? can[0]!).id, sure: true };
     }
-    return cap ? { capability: cap, sure: true } : route(text, forced, att?.kind);
-  }, [text, forced, cap, att?.kind, picked]);
+    if (cap) return { capability: cap, sure: true };
+    const r = route(text, forced, att?.kind), said = understood?.text === text.trim() && understood.attached === att?.kind ? understood.capability : null;
+    return said && r.guess ? { capability: said, sure: true, understood: true } : r;
+  }, [text, forced, cap, att?.kind, picked, understood]);
+  // when no rule knows the words, the small model in the core is asked, once typing stops
+  const canAsk = forced === 'auto' && !cap && !picked && lab.ready.has(UNDERSTANDS), wonder = canAsk && route(text, 'auto', att?.kind).guess && text.trim().split(/\s+/).length > 1;
+  useEffect(() => {
+    if (!wonder) return;
+    const words = text.trim(), kind = att?.kind, t = setTimeout(() => { asking.current = { text: words, answer: understand(words, kind).then((c) => { if (c) setUnderstood({ text: words, attached: kind, capability: c }); return c; }) }; }, 450);
+    return () => clearTimeout(t);
+  }, [text, att?.kind, wonder]);
   const c = capability(plan.capability)!, way = picked ? wayOf(c.id, picked) : choose(c, quality, lab.ready, project?.commercial ?? false), m = way && modelById(way.model);
   const eng = lab.engines.find((e) => e.id === way?.engine), missing = way ? modelsOf(way, (values[way.model] ?? {}) as Record<string, unknown>).filter((x) => !lab.ready.has(x)) : [], old = Boolean(way?.engineVersion && eng?.state === 'old'), set = !eng || ((eng.state === 'ready' || eng.state === 'old') && !old), need = c.needs && c.needs !== 'text' && att?.kind !== c.needs ? c.needs : null;
   const mine = (way && values[way.model]) ?? {}, setting = (k: string, v: unknown) => way && setValues((s) => ({ ...s, [way.model]: { ...s[way.model], [k]: v } }));
@@ -155,6 +176,17 @@ function Composer() {
   const send = async () => {
     if (pipe) { if (pipeNeed || pipeMissing.length || busy || (!text.trim() && !pipe.from)) return; setBusy(true); const ok = await lab.runPipeline(pipe.id, text.trim(), att?.id); setBusy(false); if (ok) { setText(''); lab.attach(null); lab.toast({ title: `${pipe.name} started`, body: `${pipe.steps.length} steps. Each starts when the one before ends.` }); } return; }
     if (!ready) return; setBusy(true);
+    // sent before the small model answered: its answer is waited for, a few seconds at most
+    if (wonder && !('understood' in plan)) {
+      const words = text.trim(), pending = asking.current?.text === words ? asking.current.answer : understand(words, att?.kind);
+      const said = await Promise.race([pending, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+      if (said && said !== c.id) {
+        if (said === '3d.revise' && att && !(await viewFor(att))) { setBusy(false); return; }
+        const k = capability(said)!, w = choose(k, quality, lab.ready, project?.commercial ?? false), e = lab.engines.find((x) => x.id === w?.engine), late = Boolean(w?.engineVersion && e?.state === 'old');
+        const sent = await lab.send(words, { quality, capability: k.id, fetch: (w ? modelsOf(w).some((x) => !lab.ready.has(x)) : false) || !e || !(e.state === 'ready' || e.state === 'old') || late, params: {} });
+        setBusy(false); if (sent) { setText(''); setCap(null); setForced('auto'); } return;
+      }
+    }
     if (c.id === '3d.revise' && att && !(await viewFor(att))) { setBusy(false); return; }
     const params = Object.fromEntries(Object.entries(mine).filter(([, v]) => v !== '' && v !== undefined && v !== null));
     const sent = await lab.send(text.trim(), { quality, capability: c.id, fetch: missing.length > 0 || !set, params, model: picked ?? undefined });
@@ -170,14 +202,14 @@ function Composer() {
     <div className="composer-box"><textarea ref={box} rows={2} value={text} aria-label="Describe what to make" placeholder={pipe ? (pipe.example ? `${pipe.example}…` : 'Words for the first step…') : att ? (c.id === 'video.animate' ? 'What should move?' : c.revises ? 'What should change? Everything else stays.' : 'What should happen with it?') : `${c.hint}…`} onChange={(e) => { setText(e.target.value); if (cap && e.target.value.length < 2 && !att && !picked) setCap(null); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} />
       <input ref={file} type="file" multiple accept="image/png,image/jpeg,image/webp,video/*,audio/*,.glb" className="vh" tabIndex={-1} aria-label="Files to add" onChange={(e) => { void bring([...(e.target.files ?? [])]); e.target.value = ''; }} /><IconButton label="Add a file" icon="plus" onClick={() => file.current?.click()} /><IconButton label="Dictate" hint={p.keys.dictate} icon="mic" aria-pressed={ui.dictating} onClick={() => ui.set({ dictating: !ui.dictating })} /><button type="submit" className="go" aria-label={pipe ? `Run ${pipe.name}` : size ? `Download ${m?.name} and start` : c.label} disabled={pipe ? Boolean(pipeNeed || pipeMissing.length || busy || (!text.trim() && !pipe.from)) : !ready}><Icon name={size ? 'down' : 'send'} /></button></div>
     {!pipe && way?.model === 'chatterbox-turbo' && <SpeechTags insert={insert} />}
-    {pipe ? <p className="plan" data-sure><Dropdown small wide label="Task" value={`pipe:${pipe.id}`} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); return; } setPipe(null); setCap(v); setForced(capability(v)!.kind); }} shown={<span className="tag">Pipeline: {pipe.name}</span>} />
+    {pipe ? <div className="plan" data-sure><Dropdown small wide label="Task" value={`pipe:${pipe.id}`} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); return; } setPipe(null); setCap(v); setForced(capability(v)!.kind); }} shown={<span className="tag">Pipeline: {pipe.name}</span>} />
       <span className="soft">{pipe.steps.map((s) => labelOf(s.cap)).join(' → ')}</span>
       {pipeNeed ? <span className="soft">Choose {pipeNeed === 'image' ? 'a picture' : pipeNeed === 'audio' ? 'a recording' : `a ${pipeNeed}`} first</span> : pipeMissing.length ? <span>Needs {pipeMissing.map((x) => modelById(x)?.name).join(', ')} first. <button type="button" className="link-btn" onClick={() => pipeMissing.forEach(lab.download)}>Download</button></span> : null}
-      <button type="button" className="link-btn" onClick={() => setPipe(null)}>Back to one task</button></p>
-    : <p className="plan" data-sure={plan.sure || undefined}><Dropdown small wide label="Task" value={c.id} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); setPicked(null); return; } setCap(v); if (!picked) setForced(capability(v)!.kind); }} shown={<Tag kind={c.kind}>{c.label}</Tag>} />
+      <button type="button" className="link-btn" onClick={() => setPipe(null)}>Back to one task</button></div>
+    : <div className="plan" data-sure={plan.sure || undefined}><Dropdown small wide label="Task" value={c.id} choices={tasks} onChange={(v) => { if (v.startsWith('pipe:')) { setPipe(v.slice(5)); setPicked(null); return; } setCap(v); if (!picked) setForced(capability(v)!.kind); }} shown={<Tag kind={c.kind}>{c.label}</Tag>} />{'understood' in plan && <span className="soft understood" data-tip={`${modelById(UNDERSTANDS)?.name ?? 'A small model'} chose this task from your words`}>understood</span>}<Guessing show={forced === 'auto' && !cap && !picked && Boolean(route(text, 'auto', att?.kind).guess) && text.trim().split(/\s+/).length > 2} />
       <ModelPick value={picked} way={way} cap={c} onChange={(id) => { setPicked(id); if (id) setCap(null); }} />
       {!m ? <span className="bad">No model for this allows commercial use, and {projectName(lab.project)} is commercial</span> : need ? <span className="soft">Choose {need === 'image' ? 'a picture' : need === 'audio' ? 'a recording' : need === 'video' ? 'a video' : 'a 3D model'} first: drop one here, or open the library</span> : size ? <span>Downloads {bytes(size)} first, then starts</span> : <span className="mono soft">about {span(time)}</span>}{!plan.sure && text && <span className="soft">Not sure? Pick a type above.</span>}
-      {way && way.params.length > 0 && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide settings' : `Settings (${way.params.length})`}</button>}</p>}
+      {way && way.params.length > 0 && <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide settings' : `Settings (${way.params.length})`}</button>}</div>}
     {!pipe && open && way && <Settings way={way} values={mine} source={att} onChange={setting} onReset={() => setValues((s) => ({ ...s, [way.model]: {} }))} />}
   </form>;
 }

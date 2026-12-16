@@ -53,6 +53,10 @@ def clean():
 
 
 def start():
+    import socket
+    with socket.socket() as sock:
+        if sock.connect_ex(("127.0.0.1", int(PORT))) == 0:
+            raise SystemExit(f"something already answers on port {PORT}; stop it first, so the tests cannot reach the wrong core")
     for name in LINKS:
         link(name)
     os.makedirs(HERE, exist_ok=True)
@@ -215,6 +219,72 @@ print(json.dumps({a.split("clone-")[-1][:-4] + "-" + b.split("clone-")[-1][:-4]:
     say("clone: a change keeps the recorded voice", g("x1", "x3") > 0.85, f"x1~x3 {g('x1', 'x3'):.2f}")
 
 
+def likeness(files):
+    """How alike the voices in some recordings are, 0 to 1, by Chatterbox's voice encoder: {"a~b": similarity}."""
+    script = r'''
+import sys, json, numpy as np, librosa
+from chatterbox.models.voice_encoder import VoiceEncoder
+from safetensors.torch import load_file
+ve = VoiceEncoder(); ve.load_state_dict(load_file(sys.argv[1])); ve.eval()
+names = json.loads(sys.argv[2])
+emb = {k: ve.embeds_from_wavs([librosa.load(v, sr=16000)[0]], sample_rate=16000).mean(0) for k, v in names.items()}
+emb = {k: e / np.linalg.norm(e) for k, e in emb.items()}
+print(json.dumps({f"{a}~{b}": float(emb[a] @ emb[b]) for a in names for b in names if a < b}))
+'''
+    ve = os.path.join(REAL, "models/hf/ResembleAI--chatterbox-turbo/ve.safetensors")
+    out = subprocess.run([VOICE_PY, "-c", script, ve, json.dumps(files)], capture_output=True, text=True, cwd=HERE)
+    s = json.loads(out.stdout.strip().splitlines()[-1]) if out.stdout.strip() else {}
+    if not s:
+        raise RuntimeError(out.stderr[-400:])
+    return lambda a, b: s.get(f"{a}~{b}", s.get(f"{b}~{a}"))
+
+
+def cut(path, start, seconds, name):
+    to = os.path.join(HERE, name)
+    subprocess.run([FFMPEG, "-v", "error", "-y", "-ss", str(start), "-t", str(seconds), "-i", path, to], check=True)
+    return to
+
+
+# ------------------------------------------------------------------ Qwen3-TTS: a voice from a recording, and a voice from words
+def voices():
+    ready(["kokoro", "chatterbox-turbo"])
+    passage = "The old lighthouse keeper climbed the stairs every evening. He polished the great lamp and watched the ships pass far out at sea."
+    sample = run("audio.speak", prompt=passage, model="kokoro", voice="bm_george", fetch=True)
+    other = run("audio.speak", prompt="We will meet at the station at six, and I will bring the tickets.", model="kokoro", voice="af_heart", fetch=True)
+    text = "We will meet at the station at six. Bring a warm coat, it gets cold by the water. I will be the one with the red umbrella."
+    # a recording without its words: brought in from a file
+    bare = upload(save(sample["id"], "voices-sample.wav"))
+    r = call("POST", "/v1/jobs", {"capability": "audio.speak", "prompt": "Hello.", "model": "qwen3-tts-base", "params": {"sample": sample["id"]}})
+    say("voices: copying a voice needs your word", r.get("http") == 400 and "may use" in (r.get("error") or ""), (r.get("error") or "")[:100])
+    ready(["qwen3-tts-base"])
+    near = run("audio.speak", prompt=text, model="qwen3-tts-base", sample=sample["id"], consent=True, seed="3")
+    far = run("audio.speak", prompt=text, model="qwen3-tts-base", sample=bare["id"], consent=True, seed="3")
+    changed = run("audio.revise", prompt=text.replace("six", "seven"), source=near.get("id"))
+    ok = all(x.get("id") for x in (near, far, changed))
+    say("voices: Qwen3-TTS speaks in the voice of a recording", ok, "" if ok else json.dumps([near, far, changed])[:300])
+    if ok:
+        f = {"sample": save(sample["id"], "voices-sample.wav"), "other": save(other["id"], "voices-other.wav"), "near": save(near["id"], "voices-near.wav"), "far": save(far["id"], "voices-far.wav"), "changed": save(changed["id"], "voices-changed.wav")}
+        g = likeness(f)
+        print("   likeness:", {k: round(g(*k.split("~")), 2) for k in ("sample~near", "sample~far", "sample~other", "near~changed")})
+        say("voices: with its words, the copy is close", g("sample", "near") > g("sample", "other") + 0.15, f"sample~copy {g('sample', 'near'):.2f}, sample~another voice {g('sample', 'other'):.2f}")
+        say("voices: without its words, still the same voice", g("sample", "far") > g("sample", "other") + 0.1, f"sample~copy {g('sample', 'far'):.2f}")
+        say("voices: a change keeps the copied voice", g("near", "changed") > 0.85, f"{g('near', 'changed'):.2f}")
+        tags = call("GET", f"/v1/assets/{near['id']}").get("tags", [])
+        say("voices: labelled as a voice from a recording", "voice from a recording" in tags, json.dumps(tags))
+    ready(["qwen3-tts-design"])
+    long = "The harbour was quiet that morning. Gulls stood on the posts and the boats rocked gently. Somewhere a radio played an old song. I sat on the wall and waited for the ferry to come in."
+    old = run("audio.speak", prompt=long, model="qwen3-tts-design", design="A deep-voiced old man who speaks slowly and calmly", seed="11")
+    young = run("audio.speak", prompt=long, model="qwen3-tts-design", design="A bright, cheerful young girl with a high voice", seed="11")
+    ok = bool(old.get("id") and young.get("id"))
+    say("voices: Qwen3-TTS makes a voice from a description", ok, "" if ok else json.dumps([old, young])[:300])
+    if ok:
+        a, b = save(old["id"], "voices-old.wav"), save(young["id"], "voices-young.wav")
+        n = old.get("seconds") or 10
+        g = likeness({"start": cut(a, 0, 4, "voices-old-start.wav"), "end": cut(a, max(0, n - 4), 4, "voices-old-end.wav"), "young": b})
+        say("voices: a described voice stays the same from start to end", g("start", "end") > 0.8, f"start~end {g('start', 'end'):.2f}")
+        say("voices: different descriptions give different voices", g("start", "young") < g("start", "end") - 0.1, f"old~young {g('start', 'young'):.2f}")
+
+
 # ------------------------------------------------------------------ a part of a song or a sound
 def part():
     import numpy as np
@@ -264,6 +334,49 @@ def paint():
     gone = call("POST", "/v1/jobs", {"capability": "image.edit", "prompt": "x", "source": img["id"], "params": {"mask": "m-nothing"}})
     say("paint: a missing area is refused", gone.get("http") == 400, (gone.get("error") or "")[:100])
     Image.fromarray(np.concatenate([a, b], 1).astype("uint8")).save(os.path.join(HERE, "paint.png"))
+    # a small area: the edit is made on a crop around it, up close, and put back
+    small = Image.new("L", (w, h), 0)
+    box = (w * 3 // 16, h * 17 // 32, w * 3 // 16 + w // 5, h * 17 // 32 + h // 6)  # the upper part of the apple
+    small.paste(255, box)
+    buf = io.BytesIO(); small.save(buf, "PNG")
+    m = post_png("masks", buf.getvalue())
+    r = run("image.edit", prompt="make the apple bright blue", source=img["id"], mask=m["id"])
+    out = Image.open(io.BytesIO(fetch(r["id"]))).convert("RGBA")
+    c = np.asarray(out).astype(int)
+    keep = np.ones((h, w), bool); keep[max(0, box[1] - margin):box[3] + margin, max(0, box[0] - margin):box[2] + margin] = False
+    say("paint small: same size as the picture", out.size == pic.size, f"{out.size}")
+    say("paint small: outside the area, every pixel is the original", np.abs(a - c)[keep].max() == 0, f"largest difference {np.abs(a - c)[keep].max()}")
+    inside = np.abs(a - c)[box[1]:box[3], box[0]:box[2]].mean()
+    say("paint small: inside, it changed", inside > 3, f"mean difference {inside:.1f}")
+    Image.fromarray(np.concatenate([a, c], 1).astype("uint8")).save(os.path.join(HERE, "paint-small.png"))
+
+
+# ------------------------------------------------------------------ reusing similar steps makes video faster
+def fast():
+    import numpy as np
+    ready(["wan-2.2-5b"])
+    prompt = "a paper boat drifting on a calm pond, morning light"
+    took, files = {}, {}
+    for reuse in ("0", "0.2"):
+        j = call("POST", "/v1/jobs", {"capability": "video.generate", "prompt": prompt, "quality": "quality", "params": {"seed": 7, "reuse": float(reuse)}})
+        first = last = None
+        while j.get("state") in ("queued", "running"):
+            time.sleep(0.5)
+            j = call("GET", f"/v1/jobs/{j['id']}")
+            p = j["phases"][j["phase"]]["id"]
+            if p == "generate" and j.get("step", 0) >= 1 and first is None:
+                first = time.time()  # from the first step: loading the model is not counted
+            if p != "generate" and first is not None and last is None:
+                last = time.time()
+        if j.get("state") != "done" or first is None:
+            say("fast: a clip is made", False, json.dumps({k: j.get(k) for k in ("state", "error")})); return
+        took[reuse] = (last or time.time()) - first
+        files[reuse] = save(j["result"], f"fast-{reuse}.mp4")
+    x, y = frames(files["0"]), frames(files["0.2"])
+    n = min(len(x), len(y))
+    diff = float(np.abs(x[:n] - y[:n]).mean())
+    say("fast: reusing steps is quicker", took["0.2"] < took["0"] * 0.85, f"every step {took['0']:.0f} s, reusing {took['0.2']:.0f} s")
+    say("fast: and looks nearly the same", diff < 12, f"mean difference {diff:.1f} of 255")
 
 
 # ------------------------------------------------------------------ long clips, in parts, with sound
@@ -369,7 +482,7 @@ def pipes():
 
 
 
-TESTS = ["kokoro", "clone", "part", "paint", "clip", "pipes"]
+TESTS = ["kokoro", "clone", "voices", "part", "paint", "fast", "clip", "pipes"]
 
 if __name__ == "__main__":
     names = sys.argv[1:] or ["all"]

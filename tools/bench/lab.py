@@ -6,7 +6,7 @@ from live import find as app
 
 URL, KEY = app()
 
-def call(method, path, body=None, agent=None):
+def call(method, path, body=None, agent=None, again=True):
     h = {"authorization": f"Bearer {KEY}", "content-type": "application/json", **({"x-null-agent": agent} if agent else {})}
     r = urllib.request.Request(URL + path, method=method, headers=h, data=None if method == "GET" else json.dumps(body or {}).encode())
     try:
@@ -14,6 +14,13 @@ def call(method, path, body=None, agent=None):
             return json.loads(x.read() or b"null")
     except urllib.error.HTTPError as e:
         return {"http": e.code, **json.loads(e.read() or b"{}")}
+    except (ConnectionAbortedError, ConnectionResetError) as e:
+        # the machine dropped the connection; once is tried again, and said, so a repeated fault still shows
+        if not again:
+            raise
+        print(f"  (the connection for {method} {path} was dropped: {e}; trying once more)", flush=True)
+        time.sleep(2)
+        return call(method, path, body, agent, again=False)
 
 def run(capability, **a):
     quality, source, model, fetch = a.pop("quality", "quality"), a.pop("source", None), a.pop("model", None), bool(a.pop("fetch", False))

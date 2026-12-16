@@ -35,6 +35,7 @@ MASK = {"id": "mask", "label": "Where to change", "kind": "mask", "help": "Paint
 PART = [number("start", "Change only from", 0, 600, 0.5, 0, " s", "Leave both at 0 to change the whole recording."), number("end", "to", 0, 600, 0.5, 0, " s", "Only this part is made again. The rest stays exactly as it was, with a short blend at each edge.")]
 SAMPLE = [{"id": "sample", "label": "Voice from a recording", "kind": "recording", "help": "Speaks in the voice of a recording from the library, at least 6 seconds of one person talking clearly."},
           toggle("consent", "I may use this voice", False, "It is my own voice, or its owner agreed. Needed for a voice from a recording.")]
+DESIGN = text("design", "The voice", "Who is speaking: age, kind of voice, how they sound. For example: a calm older woman with a low, warm voice.", 2, "A calm older woman with a low, warm voice")
 SEED = {"id": "seed", "label": "Seed", "kind": "seed", "help": "The same seed and words give the same result. Leave it empty for a new one each time."}
 SHAPE = choice("shape", "Shape", [("", "From the words", "square unless the words say wide, tall or portrait"), ("square", "Square", "1:1"), ("portrait", "Portrait", "2:3, for people and posters"), ("landscape", "Landscape", "3:2, like a photo"), ("wide", "Wide", "16:9, for screens"), ("tall", "Tall", "9:16, for phones")], "", "“Wide” or “portrait” in the prompt also chooses it.")
 CHANGE = lambda default: number("change", "How much may change", 0.1, 0.9, 0.05, default, "", "Low keeps the original and changes small details. High follows your words more and changes more.")
@@ -52,7 +53,7 @@ TAGS = {
 }
 
 # ---------------------------------------------------------------------- the ways each task can be done
-def way(model, engine, does, phases, workflow=None, settings=None, params=(), draft=False, also=(), maximum=None, engine_version=None):
+def way(model, engine, does, phases, workflow=None, settings=None, params=(), draft=False, also=(), maximum=None, engine_version=None, required=()):
     w = {"model": model, "engine": engine, "does": does, "workflow": workflow, "settings": settings or {}, "params": list(params), "phases": phases}
     if draft:
         w["draft"] = True  # the quick choice in Draft quality
@@ -62,6 +63,8 @@ def way(model, engine, does, phases, workflow=None, settings=None, params=(), dr
         w["maximumPhases"] = maximum
     if engine_version:
         w["engineVersion"] = engine_version
+    if required:
+        w["required"] = list(required)  # settings it cannot do without, so it is chosen only when they are given
     return w
 
 def cap(id, kind, label, hint, does, ways, needs=None, vram=6000, revises=None):
@@ -70,8 +73,10 @@ def cap(id, kind, label, hint, does, ways, needs=None, vram=6000, revises=None):
         c["revises"] = True  # changes something that exists, and keeps the rest
     return c
 
-WAN = Q({"frames": 33, "steps": 12}, {"frames": 49, "steps": 20}, {"frames": 81, "steps": 30})
-WAN_PARAMS = [number("frames", "Length", 17, 121, 16, 49, " frames", "24 frames are one second. Longer clips take much longer."), choice("size", "Size", [("480", "832 × 480", "the quick size"), ("704", "1280 × 704", "sharper, about three times slower")], "480"), number("steps", "Steps", 8, 40, 1, 20), text("negative", "Avoid", "What should not appear.", 2), SEED]
+WAN = Q({"frames": 33, "steps": 12, "reuse": 0.3}, {"frames": 49, "steps": 20, "reuse": 0.2}, {"frames": 81, "steps": 30, "reuse": 0})
+# skips steps that would change the picture very little (EasyCache, built into ComfyUI)
+REUSE = number("reuse", "Reuse similar steps", 0, 0.5, 0.05, 0.2, "", "Skips steps that would change the clip very little. 0 makes every step. Higher is faster, with a little less detail.")
+WAN_PARAMS = [number("frames", "Length", 17, 121, 16, 49, " frames", "24 frames are one second. Longer clips take much longer."), choice("size", "Size", [("480", "832 × 480", "the quick size"), ("704", "1280 × 704", "sharper, about three times slower")], "480"), number("steps", "Steps", 8, 40, 1, 20), REUSE, text("negative", "Avoid", "What should not appear.", 2), SEED]
 WAN_PHASES = [LOAD(8300), phase("generate", 222000, "Weaving frames", "exact", "steps"), FINISH(69000), SAVE(1300)]
 TRELLIS = [number("triangles", "Triangles", 20000, 400000, 10000, 120000, "", "More keeps finer shape, and makes the file larger."), choice("texture", "Texture size", [("1024", "1024", "small file"), ("2048", "2048", "the usual"), ("4096", "4096", "sharpest, slower")], "2048"), SEED]
 ACE_PARAMS = [number("seconds", "Length", 10, 180, 5, 40, " s"), number("bpm", "Tempo", 50, 200, 1, 110, " bpm"), choice("key", "Key", [(k, k, "") for k in ("C major", "G major", "D major", "A major", "E major", "F major", "B♭ major", "A minor", "E minor", "B minor", "D minor", "G minor", "C minor")], "C major"),
@@ -105,13 +110,15 @@ CAPS = [
     ], needs="image", vram=7300),
     cap("video.revise", "video", "Change a video", "Make the sky stormy", "Changes details of a clip and keeps its motion and framing.", [
         way("wan-2.2-5b", "comfy", "Redraws the clip from itself. Low change keeps it close to the original. Clips longer than 5 seconds, up to a minute, are changed 5 seconds at a time, and the sound is kept.", [LOAD(8300), phase("read", 15000, "Reading the clip"), phase("generate", 150000, "Weaving frames", "exact", "steps"), FINISH(69000), SAVE(1300)], "video.revise@wan-2.2-5b",
-            Q({"steps": 12}, {"steps": 20}, {"steps": 30}), [CHANGE(0.45), number("steps", "Steps", 8, 40, 1, 20), SEED], draft=True),
+            Q({"steps": 12, "reuse": 0.3}, {"steps": 20, "reuse": 0.2}, {"steps": 30, "reuse": 0}), [CHANGE(0.45), number("steps", "Steps", 8, 40, 1, 20), REUSE, SEED], draft=True),
     ], needs="video", vram=7300, revises=True),
     cap("video.interpolate", "video", "Smooth motion", "Twice the frames", "Adds frames between frames, for smoother motion.", [
         way("rife", "comfy", "Fast, and adds no new content.", [LOAD(600), phase("generate", 1800, "Adding frames", "exact", "frames"), SAVE(1700)], "video.interpolate@rife", params=[choice("times", "Frames", [("2", "Twice as many", "48 a second"), ("3", "Three times", "72 a second"), ("4", "Four times", "96 a second, for slow motion")], "2")], draft=True),
     ], needs="video", vram=5600),
     cap("audio.speak", "audio", "Speak text", "Read this aloud", "Reads text aloud.", [
         way("qwen3-tts-custom", "voice", "The most natural voices, in ten languages. A style line changes how it speaks.", [LOAD(14000), phase("generate", 12000, "Speaking", unit="seconds"), SAVE(300)], params=[choice("voice", "Voice", QWEN_VOICES, "ryan"), choice("language", "Language", LANGS, ""), text("style", "How to speak", "For example: slowly and warmly, like telling a bedtime story.", 2)]),
+        way("qwen3-tts-base", "voice", "Speaks in the voice of a recording, in ten languages. A recording whose words null knows (speech made by null, or up to 20 seconds that were written down) is copied more closely.", [LOAD(14000), phase("generate", 12000, "Speaking", unit="seconds"), SAVE(300)], params=[*SAMPLE, choice("language", "Language", LANGS, ""), SEED], required=["sample"]),
+        way("qwen3-tts-design", "voice", "A new voice made from your description, in ten languages.", [LOAD(14000), phase("generate", 12000, "Speaking", unit="seconds"), SAVE(300)], params=[DESIGN, choice("language", "Language", LANGS, ""), SEED], required=["design"]),
         way("chatterbox-turbo", "voice", "English with sounds and moods: write [laugh], [sigh] or [whispering] in the text.", [LOAD(9000), phase("generate", 6000, "Speaking", unit="seconds"), SAVE(300)], params=[*SAMPLE, number("temperature", "Liveliness", 0.3, 1.2, 0.05, 0.8, "", "Higher sounds freer and less even."), SEED], engine_version="3"),
         way("kokoro", "voice", "Very quick and light. Good for drafts and long texts.", [LOAD(6000), phase("generate", 2000, "Speaking", unit="seconds"), SAVE(200)], params=[choice("voice", "Voice", KOKORO_VOICES, "af_heart", "Five voices come with Kokoro. Each other voice is a small download of half a megabyte."), number("speed", "Speed", 0.6, 1.6, 0.05, 1.0, "×")], draft=True, engine_version="3"),
     ], vram=5200),
@@ -131,6 +138,8 @@ CAPS = [
         way("ace-step-1.5", "comfy", "For music: keeps the melody and the timing, and changes what you describe.", [LOAD(9000), phase("plan", 20000, "Writing the score", "exact", "notes"), phase("generate", 20000, "Composing", "exact", "steps"), FINISH(2500), SAVE(500)], "audio.revise@ace-step-1.5", params=[CHANGE(0.35), *PART, text("lyrics", "Words", "Keep or change the sung words. To change one line, change it here and choose its part above.", 4), SEED], draft=True),
         way("stable-audio-3-sfx", "comfy", "For sound effects: the same sound, changed as you describe.", [LOAD(6000), phase("generate", 1200, "Shaping the sound", "exact", "steps"), FINISH(1500), SAVE()], "audio.revise@stable-audio-3-sfx", params=[CHANGE(0.4), *PART, SEED]),
         way("qwen3-tts-custom", "voice", "For speech made by null: speaks only the sentences you changed, in the same voice.", [LOAD(14000), phase("generate", 6000, "Speaking", unit="seconds"), SAVE(300)]),
+        way("qwen3-tts-base", "voice", "For speech made in the voice of a recording with Qwen3-TTS: speaks only the sentences you changed, in the same voice.", [LOAD(14000), phase("generate", 6000, "Speaking", unit="seconds"), SAVE(300)]),
+        way("qwen3-tts-design", "voice", "For speech in a voice made from a description: speaks only the sentences you changed, in the same voice.", [LOAD(14000), phase("generate", 6000, "Speaking", unit="seconds"), SAVE(300)]),
         way("chatterbox-turbo", "voice", "For speech made with Chatterbox: speaks only the sentences you changed, in the same voice.", [LOAD(9000), phase("generate", 4000, "Speaking", unit="seconds"), SAVE(300)], engine_version="3"),
         way("kokoro", "voice", "For speech made with Kokoro: speaks only the sentences you changed.", [LOAD(6000), phase("generate", 1500, "Speaking", unit="seconds"), SAVE(200)]),
     ], needs="audio", vram=7000, revises=True),

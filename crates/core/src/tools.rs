@@ -34,14 +34,14 @@ pub const TOOLS: &[Tool] = &[
         name: "list_capabilities",
         rule: "list_capabilities",
         reads: true,
-        does: "What null can make on this computer right now: each capability, what it starts from, its models, whether they are downloaded, and how long it usually takes.",
+        does: "What null can make on this computer right now: each capability, what it starts from, its models, whether they are downloaded, how long it usually takes, and every setting each model really has (pass them as params to create).",
         input: || object(json!({}), &[]),
     },
     Tool {
         name: "create",
         rule: "create",
         reads: false,
-        does: "Start making something. Returns at once with a job id; then call wait_for_job. Work runs on the person's own GPU, one job at a time, so ask for what is needed and no more.",
+        does: "Start making something. Returns at once with a job id; then call wait_for_job. Work runs on the person's own GPU, one job at a time, so ask for what is needed and no more. To change a result, give it as source: the change is a new asset and the original stays. Leave out capability to let null's small model choose it from the prompt, when that model is downloaded.",
         input: || {
             let ids: Vec<&str> = CAPABILITIES.iter().map(|c| c.id.as_str()).collect();
             object(
@@ -52,9 +52,22 @@ pub const TOOLS: &[Tool] = &[
                     "quality": {"type": "string", "enum": ["draft", "quality", "maximum"], "default": "quality"},
                     "model": {"type": "string", "description": "Leave out to let null choose the best one that is ready."},
                     "seed": {"type": "integer", "minimum": 0},
-                    "params": {"type": "object", "description": "Optional settings, such as width, height, steps, frames, seconds, voice, language."}
+                    "params": {"type": "object", "description": "Settings of the chosen model, as list_capabilities lists them: for example voice, language, steps, frames, seconds, reuse. mask: an id from add_mask, so only that area of the picture changes. start and end: seconds, to change only that part of a recording. sample: an audio asset id to speak in that voice; the person is always asked first. design: words describing a new voice, for qwen3-tts-design."}
                 }),
-                &["capability"],
+                &[],
+            )
+        },
+    },
+    Tool {
+        name: "add_mask",
+        rule: "create",
+        reads: false,
+        does: "Mark where a picture may change, for create with capability image.edit: give one or more boxes as fractions of the picture (0 to 1 from the top left). Returns a mask id for params.mask. Everything outside the boxes stays exactly as it was. A small area is edited up close, so it keeps its detail.",
+        input: || {
+            let box_ = json!({"type": "object", "properties": {"x": {"type": "number", "minimum": 0, "maximum": 1}, "y": {"type": "number", "minimum": 0, "maximum": 1}, "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}, "height": {"type": "number", "exclusiveMinimum": 0, "maximum": 1}}, "required": ["x", "y", "width", "height"], "additionalProperties": false});
+            object(
+                json!({"areas": {"type": "array", "items": box_, "minItems": 1, "maxItems": 20}, "shape": {"type": "string", "enum": ["box", "oval"], "default": "box"}}),
+                &["areas"],
             )
         },
     },
@@ -96,7 +109,7 @@ pub const TOOLS: &[Tool] = &[
         name: "get_asset",
         rule: "library",
         reads: true,
-        does: "Details of one asset, with a small preview of pictures and the path of the file.",
+        does: "Details of one asset, with a small preview of pictures, the path of the file, and its versions: what it was made from, first one first, and what was made from it.",
         input: || id_of("Asset id"),
     },
     Tool {
@@ -193,7 +206,36 @@ pub async fn call(core: &Arc<Core>, agent: &Agent, name: &str, args: &Map<String
         }
         "create" => {
             core.within_limits(agent)?;
-            let a = Value::Object(args.clone());
+            let mut args = args.clone();
+            if args.get("capability").and_then(Value::as_str).is_none_or(str::is_empty) {
+                // left to null: its small model reads the prompt, when it is here
+                let prompt = text(&args, "prompt")?;
+                let kind = args.get("source").and_then(Value::as_str).and_then(|s| own(core, agent, s).ok()).map(|a| a.kind);
+                let chosen = core.understand(prompt, kind.as_deref()).await.map_err(internal)?;
+                let Some(c) = chosen else {
+                    let ids: Vec<&str> = CAPABILITIES.iter().map(|c| c.id.as_str()).collect();
+                    return Err(format!(
+                        "Name the capability: one of {}. (null chooses by itself only when its small model, qwen3.5-2b, is downloaded.)",
+                        ids.join(", ")
+                    ));
+                };
+                args.insert("capability".into(), json!(c));
+            }
+            // a voice taken from a recording: only the person can say they may use it, never the agent
+            let params = args.entry("params").or_insert_with(|| json!({}));
+            if let Some(p) = params.as_object_mut() {
+                p.remove("consent");
+                if let Some(id) = p.get("sample").and_then(Value::as_str).map(String::from) {
+                    let a = own(core, agent, &id)?;
+                    let asked = format!("Speak in the voice of “{}”", a.name);
+                    let detail = "Allow this only if it is your own voice, or its owner agreed that it may be used.".to_string();
+                    if !core.ask_person(agent, name, asked, detail).await {
+                        return Err("The person did not allow using that voice.".into());
+                    }
+                    p.insert("consent".into(), json!(true));
+                }
+            }
+            let a = Value::Object(args);
             let mut ask: Ask = serde_json::from_value(a).map_err(|e| format!("The request is not valid: {e}"))?;
             if let Some(s) = &ask.source {
                 own(core, agent, s)?;
@@ -207,6 +249,25 @@ pub async fn call(core: &Arc<Core>, agent: &Agent, name: &str, args: &Map<String
                 Err(Refusal::Missing { model, bytes, engine_bytes, .. }) => Ok(json!({"status": "model_required", "model": model.id, "name": model.name, "downloadBytes": bytes + engine_bytes, "next": "Call request_model to ask the person for it, or choose another capability."}).into()),
                 Err(e) => Err(e.to_string()),
             }
+        }
+        "add_mask" => {
+            let areas: Vec<[f64; 4]> = args
+                .get("areas")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|b| Some([b["x"].as_f64()?, b["y"].as_f64()?, b["width"].as_f64()?, b["height"].as_f64()?]))
+                .collect();
+            if areas.is_empty() || areas.len() > 20 {
+                return Err("Give between 1 and 20 areas, each with x, y, width and height from 0 to 1.".into());
+            }
+            let oval = args.get("shape").and_then(Value::as_str) == Some("oval");
+            let id = crate::util::id("m");
+            let to = core.mask_path(&id);
+            std::fs::create_dir_all(to.parent().expect("a folder")).map_err(|e| e.to_string())?;
+            mask(&areas, oval).save_with_format(&to, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+            core.note(agent, &format!("Marked {} area{} of a picture to change", areas.len(), if areas.len() == 1 { "" } else { "s" }), "ok");
+            Ok(json!({"mask": id, "next": "Call create with capability image.edit, the picture as source, and params.mask set to this id."}).into())
         }
         "get_job" | "wait_for_job" | "cancel_job" => {
             let id = text(args, "id")?;
@@ -259,7 +320,9 @@ pub async fn call(core: &Arc<Core>, agent: &Agent, name: &str, args: &Map<String
         }
         "get_asset" => {
             let a = own(core, agent, text(args, "id")?)?;
-            Ok(Reply { data: show_asset(core, &a), pictures: peek(core, &a).into_iter().collect() })
+            let mut data = show_asset(core, &a);
+            data["versions"] = versions(core, agent, &a);
+            Ok(Reply { data, pictures: peek(core, &a).into_iter().collect() })
         }
         "import_asset" => {
             let path = settle(Path::new(text(args, "path")?)).map_err(internal)?;
@@ -342,6 +405,43 @@ pub async fn call(core: &Arc<Core>, agent: &Agent, name: &str, args: &Map<String
     }
 }
 
+/// A mask for a painted edit: white where the picture may change. Areas are fractions of the picture.
+fn mask(areas: &[[f64; 4]], oval: bool) -> image::GrayImage {
+    const SIDE: u32 = 1024;
+    image::GrayImage::from_fn(SIDE, SIDE, |x, y| {
+        let (px, py) = ((f64::from(x) + 0.5) / f64::from(SIDE), (f64::from(y) + 0.5) / f64::from(SIDE));
+        let inside = areas.iter().any(|&[ax, ay, w, h]| {
+            if oval {
+                let (dx, dy) = ((px - ax - w / 2.0) / (w / 2.0), (py - ay - h / 2.0) / (h / 2.0));
+                dx * dx + dy * dy <= 1.0
+            } else {
+                px >= ax && px < ax + w && py >= ay && py < ay + h
+            }
+        });
+        image::Luma([if inside { 255 } else { 0 }])
+    })
+}
+
+/// The versions of an asset in the agent's project: what it was made from, first one first, and what was made from it.
+fn versions(core: &Core, agent: &Agent, a: &Asset) -> Value {
+    let short = |x: &Asset| json!({"id": x.id, "name": x.name, "how": x.how, "createdAt": x.created_at});
+    let (mut before, mut seen) = (vec![], std::collections::HashSet::from([a.id.clone()]));
+    let mut at = a.from.clone();
+    while let Some(id) = at {
+        let Some(x) = own(core, agent, &id).ok().filter(|x| seen.insert(x.id.clone())) else { break };
+        at = x.from.clone();
+        before.insert(0, short(&x));
+    }
+    let after: Vec<Value> = core
+        .library()
+        .unwrap_or_default()
+        .iter()
+        .filter(|x| x.from.as_deref() == Some(&a.id) && x.project == agent.project && x.deleted_at.is_none())
+        .map(short)
+        .collect();
+    json!({"madeFrom": before, "madeFromThis": after})
+}
+
 fn pretty(args: &Map<String, Value>) -> String {
     serde_json::to_string_pretty(args).unwrap_or_default().chars().take(1500).collect()
 }
@@ -360,11 +460,55 @@ pub fn capabilities(core: &Core) -> Value {
                 "model": w.model, "name": m.map(|m| m.name.as_str()), "licence": m.map(|m| m.licence.as_str()),
                 "ready": core.downloads.ready(&w.model) && core.installer.ready(w.engine), "downloadBytes": core.downloads.missing(&w.model),
                 "usualSeconds": w.phases("quality").iter().map(|p| p.ms).sum::<i64>() / 1000,
+                "does": w.does, "settings": w.params.iter().map(|p| setting(p, &w.required)).collect::<Vec<_>>(),
             })
         });
         json!({"id": c.id, "label": c.label, "does": c.does, "makes": c.kind, "startsFrom": c.needs, "models": ways.collect::<Vec<_>>()})
     });
     json!({"capabilities": list.collect::<Vec<_>>()})
+}
+
+/// One setting of a model, as an agent passes it in params.
+fn setting(p: &crate::capabilities::Param, required: &[String]) -> Value {
+    let mut v = json!({"id": p.id, "label": p.label, "kind": p.kind});
+    let o = v.as_object_mut().expect("an object");
+    let mut put = |k: &str, x: Value| {
+        if !x.is_null() && x != json!("") && x != json!([]) {
+            o.insert(k.into(), x);
+        }
+    };
+    put("help", json!(p.help));
+    put("default", p.default.clone());
+    put("min", json!(p.min));
+    put("max", json!(p.max));
+    put("step", json!(p.step));
+    put("unit", json!(p.unit.trim()));
+    put(
+        "options",
+        json!(
+            p.options
+                .iter()
+                .map(|x| json!({"value": x["value"], "label": x["label"], "does": x["does"], "downloads": x.get("needs")})
+                    .as_object()
+                    .map(|m| m.iter().filter(|(_, v)| !v.is_null() && **v != json!("")).map(|(k, v)| (k.clone(), v.clone())).collect::<Map<_, _>>())
+                    .unwrap_or_default())
+                .collect::<Vec<_>>()
+        ),
+    );
+    put(
+        "how",
+        json!(match p.kind.as_str() {
+            "mask" => "the id that add_mask returns",
+            "recording" => "an audio asset id from your project, at least 6 seconds of one person; the person is asked before the voice is used",
+            "seed" => "a whole number; the same seed and words give the same result",
+            _ if p.id == "consent" => "given only by the person, who null asks when a sample is passed; an agent's value is ignored",
+            _ => "",
+        }),
+    );
+    if required.contains(&p.id) {
+        o.insert("required".into(), json!(true));
+    }
+    v
 }
 
 pub fn show_job(core: &Core, j: &Job) -> Value {
@@ -436,8 +580,35 @@ mod tests {
             assert!(RULES.iter().any(|r| r.0 == t.rule), "{} has no rule", t.name);
             let s = (t.input)();
             assert_eq!(s["type"], "object");
+            assert!(t.does.len() > 20, "{} says what it does", t.name);
             for r in s["required"].as_array().unwrap() {
                 assert!(s["properties"].get(r.as_str().unwrap()).is_some(), "{} requires an unknown field", t.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_mask_is_white_only_inside_its_areas() {
+        let m = mask(&[[0.5, 0.0, 0.25, 0.5]], false);
+        assert_eq!((m.get_pixel(600, 100)[0], m.get_pixel(100, 100)[0], m.get_pixel(600, 900)[0]), (255, 0, 0));
+        let o = mask(&[[0.0, 0.0, 1.0, 1.0]], true);
+        assert_eq!((o.get_pixel(512, 512)[0], o.get_pixel(2, 2)[0]), (255, 0), "an oval leaves the corners");
+    }
+
+    #[test]
+    fn every_setting_an_agent_sees_has_words() {
+        for c in CAPABILITIES.iter() {
+            for w in &c.ways {
+                for p in &w.params {
+                    let s = setting(p, &w.required);
+                    assert!(s["label"].as_str().is_some_and(|l| !l.is_empty()), "{} {} {}", c.id, w.model, p.id);
+                    if ["mask", "recording"].contains(&p.kind.as_str()) {
+                        assert!(s["how"].is_string(), "{} {}", w.model, p.id);
+                    }
+                }
+                for r in &w.required {
+                    assert!(w.params.iter().any(|p| &p.id == r), "{} requires {r}, which it does not have", w.model);
+                }
             }
         }
     }

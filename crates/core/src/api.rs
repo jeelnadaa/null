@@ -107,6 +107,7 @@ pub fn router(core: Arc<Core>) -> Router {
         .route("/v1/settings/{key}", get(setting).put(set_setting))
         .route("/v1/home", put(choose_home))
         .route("/v1/log", post(window_log))
+        .route("/v1/understand", post(understand_words))
         .layer(middleware::from_fn(only_owner));
     // and these are for everyone with a key
     let shared = Router::new()
@@ -819,6 +820,22 @@ async fn set_setting(State(c): App, Path(key): Path<String>, Json(v): Json<Value
 struct Line {
     text: String,
 }
+#[derive(serde::Deserialize)]
+struct Words {
+    text: String,
+    attached: Option<String>,
+}
+/// Which task some words ask for, when the small model that understands them is here. The words are not kept.
+async fn understand_words(State(c): App, Json(r): Json<Words>) -> Json<Value> {
+    match c.understand(&r.text, r.attached.as_deref()).await {
+        Ok(task) => Json(json!({"capability": task, "model": crate::understand::MODEL})),
+        Err(e) => {
+            tracing::warn!("the small model could not understand a request: {e:#}");
+            Json(json!({"capability": null, "model": crate::understand::MODEL}))
+        }
+    }
+}
+
 /// What the window wants in the log: lost 3D surfaces, errors. Never content.
 async fn window_log(Json(l): Json<Line>) -> Done {
     tracing::warn!(target: "window", "{}", l.text.chars().take(500).collect::<String>());

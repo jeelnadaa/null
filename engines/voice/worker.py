@@ -112,6 +112,12 @@ class Voice:
 
             kind = torch.bfloat16 if where == "cuda" else torch.float32
             self.model = MODELS.get(self.job, ("qwen3-tts", m["folder"]), lambda: Qwen3TTSModel.from_pretrained(m["folder"], device_map=where, dtype=kind, attn_implementation="sdpa"))
+            self.clone = None
+            if m.get("mode") == "clone":
+                # the voice of a recording, read once. With its words the model continues the recording itself, which copies
+                # the voice more closely; without them it uses only the sound of the voice.
+                words = (m.get("sample_text") or "").strip() or None
+                self.clone = self.model.create_voice_clone_prompt(ref_audio=m["sample"], ref_text=words, x_vector_only_mode=words is None)
         elif engine == "chatterbox":
             import chatterbox.tts_turbo as turbo
             import librosa
@@ -177,7 +183,17 @@ class Voice:
 
             hook = self.model.model.talker.register_forward_hook(count)
             try:
-                wavs, self.rate = self.model.generate_custom_voice(text=text, language=m.get("language") or "Auto", speaker=m.get("voice") or "ryan", instruct=m.get("style") or None)
+                language, mode = m.get("language") or "Auto", m.get("mode") or "custom"
+                if m.get("seed"):
+                    import torch
+
+                    torch.manual_seed(int(m["seed"]))  # the same seed for every sentence keeps a described voice the same
+                if mode == "clone":
+                    wavs, self.rate = self.model.generate_voice_clone(text=text, language=language, voice_clone_prompt=self.clone)
+                elif mode == "design":
+                    wavs, self.rate = self.model.generate_voice_design(text=text, instruct=m.get("design") or "", language=language)
+                else:
+                    wavs, self.rate = self.model.generate_custom_voice(text=text, language=language, speaker=m.get("voice") or "ryan", instruct=m.get("style") or None)
             finally:
                 hook.remove()
             return np.asarray(wavs[0], dtype=np.float32)

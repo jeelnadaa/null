@@ -103,6 +103,12 @@ fn request(core: &Core, task: &Task) -> Result<Value> {
         "qwen3-tts-custom" => {
             json!({"engine": "qwen3-tts", "folder": folder("Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "config.json")?, "voice": get("voice"), "language": get("language"), "style": get("style")})
         }
+        "qwen3-tts-base" => {
+            json!({"engine": "qwen3-tts", "mode": "clone", "folder": folder("Qwen/Qwen3-TTS-12Hz-1.7B-Base", "config.json")?, "language": get("language"), "sample": get("sample"), "sample_text": get("sample_text"), "seed": job.seed})
+        }
+        "qwen3-tts-design" => {
+            json!({"engine": "qwen3-tts", "mode": "design", "folder": folder("Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign", "config.json")?, "language": get("language"), "design": get("design"), "seed": job.seed})
+        }
         "kokoro" => {
             // each voice is its own file, and the copies may be in different folders
             let voice = p.get("voice").and_then(Value::as_str).unwrap_or("af_heart");

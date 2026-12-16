@@ -3,7 +3,7 @@ import registry from '../../../../registry/models.json';
 import { cross, dimension, DIMENSIONS, group, measure, MEASURES, quantile } from '../charts/stats';
 import { checkDyes } from '../weave/colour';
 import { cloneDraft, drawdown, longestFloat, PRESETS, REPEAT } from '../weave/draft';
-import { CAPABILITIES, modelById, modelsOf, route, wayOf } from './catalog';
+import { capability, CAPABILITIES, choose, modelById, modelsOf, route, wayOf } from './catalog';
 import type { Run } from './types';
 import { DYES } from './dyes';
 
@@ -24,6 +24,12 @@ describe('weaving', () => {
 describe('choosing what to make', () => {
   it.each([['Slow waves at sunrise, long lens, video', 'video.generate'], ['A calm plucked-string song that loops', 'audio.music'], ['Help me describe a harbour at night', 'language.chat'], ['A lighthouse on a bare rock, grey morning', 'image.generate'], ['Rain on a tin roof', 'audio.effects'], ['can you make me an image of a cat', 'image.generate'], ['A song about the monsoon with a female singer', 'audio.song'], ['Say [laugh] hello there', 'audio.speak'], ['Why is the sky blue?', 'language.chat']])('%s', (text, cap) => expect(route(text, 'auto').capability).toBe(cap));
   it('respects an explicit type and an attached picture', () => { expect(route('waves video', 'image').capability).toBe('image.generate'); expect(route('make it blue', 'auto', 'image').capability).toBe('image.edit'); expect(route('turn this into a 3d model', 'auto', 'image').capability).toBe('3d.create'); expect(route('remove the background', 'auto').capability).not.toBe('image.cutout'); expect(route('fine tune the details', 'auto', '3d').capability).toBe('3d.revise'); expect(route('make the second line warmer', 'auto', 'audio').capability).toBe('audio.revise'); expect(route('a cat', 'auto', 'video').capability).toBe('video.revise'); });
+  it('never picks by itself a voice that needs a recording or a description', () => {
+    const speak = capability('audio.speak')!, all = new Set(speak.ways.flatMap((w) => modelsOf(w)));
+    expect(speak.ways.filter((w) => w.required?.length).map((w) => w.model).sort()).toEqual(['qwen3-tts-base', 'qwen3-tts-design']);
+    expect(choose(speak, 'quality', new Set(['qwen3-tts-base', 'qwen3-tts-design']), false)?.model).toBe('qwen3-tts-custom');
+    expect(choose(speak, 'quality', all, false)?.required).toBeUndefined();
+  });
   it('only uses models that are in the registry', () => { for (const c of CAPABILITIES) for (const w of c.ways) expect(modelById(w.model), c.id).toBeTruthy(); for (const m of registry.models) for (const f of m.files) expect(f in registry.files, f).toBe(true); });
 });
 

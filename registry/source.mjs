@@ -275,6 +275,8 @@ export default [
       comfy('Comfy-Org/Idol', 'vae/idol_decoder_fp16.safetensors', 'vae'), DINO_H, FLUX2_VAE] },
 
   // ---------------------------------------------------------------- language
+  { id: 'qwen3.5-2b', name: 'Qwen3.5 2B', variant: 'Q4_K_M', type: 'language', tier: 'default', fit: 'CPU', licence: 'open', licenceName: 'Apache 2.0',
+    does: 'Understands what you ask for when Auto is not sure, on the processor', files: hf('unsloth/Qwen3.5-2B-GGUF', 'Qwen3.5-2B-Q4_K_M.gguf') },
   { id: 'qwen3.5-4b', name: 'Qwen3.5 4B', variant: 'Q4_K_M', type: 'language', tier: 'start', fit: 'CPU', licence: 'open', licenceName: 'Apache 2.0',
     does: 'Always-on helper: routing, prompts, clean-up', files: hf('unsloth/Qwen3.5-4B-GGUF', 'Qwen3.5-4B-Q4_K_M.gguf', 'mmproj-F16.gguf') },
   { id: 'qwen3.5-9b', name: 'Qwen3.5 9B', variant: 'Q4_K_M', type: 'language', tier: 'default', fit: 'A', licence: 'open', licenceName: 'Apache 2.0',

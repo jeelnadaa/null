@@ -141,6 +141,15 @@ impl Llama {
     pub async fn ask(&self, core: &Core, system: &str, text: &str) -> Result<String> {
         self.ask_for(core, system, text, 60 + text.len() as u32 / 2, 0.0).await
     }
+    /// One of some choices, held to them by the engine's grammar, so the answer is always one of them.
+    pub async fn pick(&self, core: &Core, system: &str, text: &str, choices: &[String]) -> Result<String> {
+        let schema = json!({"type": "string", "enum": choices});
+        let body = json!({"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "temperature": 0.0, "max_tokens": 32,
+            "chat_template_kwargs": {"enable_thinking": false}, "response_format": {"type": "json_schema", "json_schema": {"name": "choice", "schema": schema}}});
+        let v: Value = core.http.post(self.url("v1/chat/completions")).json(&body).timeout(Duration::from_secs(30)).send().await?.error_for_status()?.json().await?;
+        let said = v["choices"][0]["message"]["content"].as_str().unwrap_or_default().trim().to_string();
+        Ok(serde_json::from_str::<String>(&said).unwrap_or(said))
+    }
     /// One answer of at most `max` tokens.
     pub async fn ask_for(&self, core: &Core, system: &str, text: &str, max: u32, temperature: f32) -> Result<String> {
         let body = json!({"messages": [{"role": "system", "content": system}, {"role": "user", "content": text}], "temperature": temperature, "max_tokens": max, "chat_template_kwargs": {"enable_thinking": false}});
