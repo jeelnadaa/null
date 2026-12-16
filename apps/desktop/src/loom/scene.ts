@@ -46,7 +46,7 @@ export class LoomScene {
   private s: LoomState = { kind: null, phase: 'idle', memory: 0, step: 0, steps: 1, frac: 0, mode: 'thread', stage3d: 0, image: null, aspect: 1, peaks: null, playing: false };
   private readonly e = { real: 0, show: 0, piece: 0, stage: 0 };
   private dyes: RGB[] = [];
-  private beat = 0; private lastStep = -1; private clock = 0; private last = 0; private still = 0; private raf = 0; private woken = 0;
+  private beat = 0; private fly = 0; private lastStep = -1; private clock = 0; private last = 0; private still = 0; private raf = 0; private woken = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -209,7 +209,9 @@ export class LoomScene {
     let front: number, x: number;
     if (s.mode === 'thread') {
       front = s.phase === 'done' ? 1 : text ? all : s.frac;
-      const pass = (front * 7) % 2; x = pass < 1 ? pass : 2 - pass;
+      // the shuttle keeps flying while the step runs, however long it takes; only the front shows progress
+      if (s.phase === 'work' && !frozen) this.fly += dt * (this.motion === 'calm' ? 0.4 : 0.9);
+      const pass = this.fly % 2; x = pass < 1 ? pass : 2 - pass;
       count(c.uA!, text || s.step === 0 ? 0 : finer(s.step)); count(c.uB!, text ? 84 : finer(s.step + 1)); c.uRow!.value = 0;
     } else {
       const cells = 4, at = all * cells, row = Math.min(cells - 1, Math.floor(at));
@@ -230,7 +232,11 @@ export class LoomScene {
     this.shuttle.material.color.setRGB(...dye, THREE.SRGBColorSpace); this.trail.material.color.setRGB(...dye, THREE.SRGBColorSpace);
     this.shuttle.position.set((x - 0.5) * (cw + 0.5), y, 0.2); this.trail.position.set(((x - 1) * cw) / 2, y, 0.06); this.trail.scale.x = Math.max(0.001, x * cw);
     this.reed.position.y = ease(this.reed.position.y, weaving ? y - 0.34 + this.beat * 0.2 : -H / 2 + 0.42, weaving ? 16 : 4);
-    const breathing = this.ambient && this.motion === 'full' && s.phase === 'idle'; if (breathing) moving = true;
+    // loading a model: the threads part and close, and a ripple runs across them, so the loom is seen to be busy
+    const loading = s.phase === 'load' && !frozen;
+    const breathing = loading || (this.ambient && this.motion === 'full' && s.phase === 'idle'); if (breathing) moving = true;
+    if (loading) this.pluck(Math.floor(this.clock * 52) % N, 0.014);
+    if (sound && s.phase === 'work' && !frozen && Math.random() < dt * 9) this.pluck(Math.max(0, Math.min(N - 1, Math.floor(all * N) - Math.floor(Math.random() * 4))), 0.022); // the head sounds
     w.uShed!.value = ease(w.uShed!.value, weaving ? 0.85 : breathing ? 0.22 + 0.16 * Math.sin(this.clock * 0.6) : 0, 6); w.uAt!.value = ease(w.uAt!.value, weaving ? y - 0.3 : 0, 12);
 
     // 3D piece

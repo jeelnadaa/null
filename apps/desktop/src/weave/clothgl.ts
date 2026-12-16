@@ -35,7 +35,7 @@ vec4 cloth(vec2 p, vec2 count){
 const FRAG = `#version 300 es
 precision highp float; precision highp sampler2D;
 in vec2 uv; out vec4 o;
-uniform vec2 uRes, uA, uB; uniform float uFront, uReal, uBare, uShuttle, uRow; uniform vec3 uDye;
+uniform vec2 uRes, uA, uB; uniform float uFront, uReal, uBare, uShuttle, uRow, uTime, uHum; uniform vec3 uDye;
 ${CLOTH_GLSL}
 float hash(float n){ return fract(sin(n * 127.1) * 43758.5453); }
 void main(){
@@ -49,15 +49,17 @@ void main(){
     c = mix(c, vec4(pic(uv), 1.), max(fine, uReal));
   }
   // bare warp threads where nothing is woven yet
-  float lane = uv.x * uBare, d = abs(fract(lane) - .5) * 2.;
+  // while work runs they hum: a ripple crosses them, so the loom is seen to be busy even between steps
+  float hum = uHum * exp(-pow((fract(uv.x * .6 - uTime * .25) - .5) * 6., 2.));
+  float lane = uv.x * uBare + hum * .18 * sin(uv.y * 31. + uTime * 9.), d = abs(fract(lane) - .5) * 2.;
   float thread = smoothstep(.34, .2, d) * (.5 + .5 * sqrt(max(0., 1. - d * d * 8.)));
-  vec4 bare = vec4(uWarp.rgb * (.75 + .25 * hash(floor(lane))), thread * .8);
+  vec4 bare = vec4(mix(uWarp.rgb * (.75 + .25 * hash(floor(lane))), vec3(1.), hum * .35), thread * (.8 + .2 * hum));
   o = mix(bare, c, count.x > 0. ? c.a : 0.);
   if (count.x > 0.) o = vec4(mix(uWarp.rgb * .22, c.rgb, c.a), solid(uv));
   // the row being woven now
   float e = abs(uv.y - uFront) * uRes.y;
   if (uRow > 0. && uShuttle >= 0.) {                       // frame by frame or tile by tile: mark the edge
-    if (uv.y >= uFront && uv.y < uFront + uRow && abs(uv.x - uShuttle) * uRes.x < 1.6) o = vec4(uDye, 1.);
+    if (uv.y >= uFront && uv.y < uFront + uRow && abs(uv.x - uShuttle) * uRes.x < 1.6) o = mix(o, vec4(uDye, 1.), 1. - uHum * .5 * (.5 + .5 * sin(uTime * 5.)));
   } else if (uShuttle >= 0.) {
     float row = smoothstep(2.2, 1., e), done = step(uv.x, uShuttle);
     o = mix(o, vec4(uDye, 1.), row * done);
@@ -80,6 +82,8 @@ export interface ClothOptions {
   row?: number;
   /** 0..1 dissolve from cloth to the real picture */
   real?: number;
+  /** seconds, for the hum of a loom at work; 0..1 how strongly the bare threads hum */
+  time?: number; hum?: number;
   warp: [number, number, number, number]; weft: [number, number, number, number]; dye: [number, number, number];
 }
 
@@ -110,7 +114,7 @@ class ClothRenderer {
     const p = gl.createProgram()!; gl.attachShader(p, make(gl.VERTEX_SHADER, VERT)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false;
     this.prog = p; gl.useProgram(p);
-    for (const n of ['uImg', 'uDraft', 'uFit', 'uWarp', 'uWeft', 'uRes', 'uA', 'uB', 'uFront', 'uReal', 'uBare', 'uShuttle', 'uDye', 'uRow']) this.u[n] = gl.getUniformLocation(p, n);
+    for (const n of ['uImg', 'uDraft', 'uFit', 'uWarp', 'uWeft', 'uRes', 'uA', 'uB', 'uFront', 'uReal', 'uBare', 'uShuttle', 'uDye', 'uRow', 'uTime', 'uHum']) this.u[n] = gl.getUniformLocation(p, n);
     this.tex = new WeakMap();
     this.white = this.texture(new Uint8Array([200, 200, 200, 255]), 1, 1, gl.LINEAR);
     this.draftTex = this.texture(new Uint8Array(REPEAT * REPEAT * 4).fill(255), REPEAT, REPEAT, gl.NEAREST);
@@ -161,7 +165,7 @@ class ClothRenderer {
     gl.uniform2f(u.uFit!, Math.min(1, aspect / ia), Math.min(1, ia / aspect)); gl.uniform2f(u.uRes!, w, h);
     const n = (c: number): [number, number] => (c > 0 ? [Math.round(c), Math.max(1, Math.round(c / aspect))] : [0, 0]);
     gl.uniform2f(u.uA!, ...n(o.from ?? 0)); gl.uniform2f(u.uB!, ...n(o.to));
-    gl.uniform1f(u.uFront!, o.front ?? 1); gl.uniform1f(u.uReal!, o.real ?? 0); gl.uniform1f(u.uShuttle!, o.shuttle ?? -1); gl.uniform1f(u.uRow!, o.row ?? 0);
+    gl.uniform1f(u.uFront!, o.front ?? 1); gl.uniform1f(u.uReal!, o.real ?? 0); gl.uniform1f(u.uShuttle!, o.shuttle ?? -1); gl.uniform1f(u.uRow!, o.row ?? 0); gl.uniform1f(u.uTime!, o.time ?? 0); gl.uniform1f(u.uHum!, o.hum ?? 0);
     gl.uniform1f(u.uBare!, Math.max(8, Math.round(w / (devicePixelRatio || 1) / 9)));
     gl.uniform4f(u.uWarp!, ...o.warp); gl.uniform4f(u.uWeft!, ...o.weft); gl.uniform3f(u.uDye!, ...o.dye);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -201,7 +205,10 @@ function weaveFlat(ctx: CanvasRenderingContext2D, w: number, h: number, o: Cloth
     if (y1 <= y0) return;
     if (count <= 0) { // bare warp threads
       const n = Math.max(8, Math.round(w / (devicePixelRatio || 1) / 9)), s = w / n;
-      ctx.fillStyle = css(o.warp, 0.7); for (let i = 0; i < n; i++) ctx.fillRect(i * s + s * 0.3, y0, s * 0.4, y1 - y0);
+      for (let i = 0; i < n; i++) {
+        const k = (o.hum ?? 0) * Math.exp(-Math.pow((((((i / n) * 0.6 - (o.time ?? 0) * 0.25) % 1) + 1) % 1 - 0.5) * 6, 2));
+        ctx.fillStyle = css(o.warp.map((v, j) => (j < 3 ? v + (1 - v) * k * 0.35 : v)), 0.7 + 0.2 * k); ctx.fillRect(i * s + s * 0.3, y0, s * 0.4, y1 - y0);
+      }
       return;
     }
     const cols = Math.min(170, Math.round(count)), rows = Math.max(1, Math.round(cols / aspect)), cw = w / cols, ch = h / rows;

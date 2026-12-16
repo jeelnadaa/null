@@ -14,6 +14,9 @@ export function loadImage(src: string): Promise<HTMLImageElement> {
 /** Threads across after k of n steps. Every real step makes the cloth finer until it is a picture. */
 export const threadsAt = (k: number, n: number) => Math.round(14 * Math.pow(34, Math.min(1, k / n)));
 
+/** Where the shuttle is after some seconds of flying: across in 1.1 s, and back. */
+export const shuttleAt = (sec: number) => { const p = (((sec / 1.1) % 2) + 2) % 2; return p < 1 ? p : 2 - p; };
+
 /** How a running job looks as cloth. Pure function of job state, so it can never run ahead of the work. */
 export function weaveOf(job: Job): Pick<ClothOptions, 'from' | 'to' | 'front' | 'shuttle' | 'row' | 'real'> | null {
   const p = job.phases[job.phase]!;
@@ -29,15 +32,29 @@ type Props = { src?: string; kind?: Kind; job?: Job; threads?: number; /** 0 clo
 export function Cloth({ src, kind = 'image', job, threads = 90, real = 0, className, style, label }: Props) {
   const ref = useRef<HTMLCanvasElement>(null), t = useTheme(), [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => { let on = true; if (src) loadImage(src).then((i) => on && setImg(i)).catch(() => {}); else setImg(null); return () => { on = false; }; }, [src]);
-  const [box, setBox] = useState([0, 0]);
+  const [box, setBox] = useState([0, 0]), paint = useRef<(now: number) => void>(() => {});
   useEffect(() => { const o = new ResizeObserver(([e]) => setBox([Math.round(e!.contentRect.width), Math.round(e!.contentRect.height)])); o.observe(ref.current!); return () => o.disconnect(); }, []);
+  // a running job keeps the loom moving between its progress events: the shuttle flies and the bare threads hum.
+  // Only how far the cloth is woven comes from the job, so the motion never claims progress that was not made.
+  const live = job?.state === 'running' && t.motion !== 'still';
   useEffect(() => {
-    const c = ref.current!; if (!box[0] || !box[1]) return;
+    const c = ref.current!; if (!box[0] || !box[1]) { paint.current = () => {}; return; }
     const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(box[0] * d), h = Math.round(box[1] * d);
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     const dye = rgb(t.dyes[KIND_ORDER.indexOf(kind)]!), ink = rgb(t.ink), solid = !img, weave = job ? weaveOf(job) : { to: threads, front: 1, real };
-    clothRenderer().draw(c, { image: img, warp: [...dye, solid ? 1 : 0.1], weft: [...ink, solid ? 1 : 0.06], dye, ...(weave ?? { to: 0, front: 0 }) });
-  }, [img, t.key, box, threads, real, kind, job?.phaseFrac, job?.phase, job?.state]);
+    const pace = t.motion === 'calm' ? 0.45 : 1;
+    paint.current = (now: number) => {
+      const sec = (now / 1000) * pace, flying = live && weave && !weave.row && (weave.shuttle ?? -1) >= 0;
+      clothRenderer().draw(c, { image: img, warp: [...dye, solid ? 1 : 0.1], weft: [...ink, solid ? 1 : 0.06], dye, ...(weave ?? { to: 0, front: 0 }), ...(flying ? { shuttle: shuttleAt(sec) } : {}), time: sec, hum: live ? 1 : 0 });
+    };
+    paint.current(performance.now());
+  }, [img, t.key, t.motion, box, threads, real, kind, live, job?.phaseFrac, job?.phase, job?.state]);
+  useEffect(() => {
+    if (!live) return;
+    let raf = 0, last = 0;
+    const tick = (now: number) => { raf = requestAnimationFrame(tick); if (now - last < 33 || document.hidden || !ref.current?.getClientRects().length) return; last = now; paint.current(now); };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [live]);
   return <canvas ref={ref} className={className} style={{ width: '100%', height: '100%', ...style }} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })} />;
 }
 
