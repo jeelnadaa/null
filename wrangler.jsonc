@@ -9,7 +9,7 @@
     "directory": "./site",
     // /about serves about.html and /folder/ serves folder/index.html
     "html_handling": "auto-trailing-slash",
-    // an address that does not exist gets a plain 404, never the home page
-    "not_found_handling": "none"
+    // an address that does not exist gets site/404.html with a 404 status, never the home page
+    "not_found_handling": "404-page"
   }
 }

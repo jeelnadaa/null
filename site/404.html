@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark'; } catch {}</script>
+<title>Not here · null</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#e9eaea">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131415">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="/css/site.css">
+<style>
+  /* every path is absolute: this page is shown for any address that does not exist */
+  .lost { min-height: 100dvh; display: grid; place-items: center; padding: 48px 24px; }
+  .lost-in { width: min(720px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; } .lost-in > * { grid-area: auto; } /* the home page places these in its hero's areas */
+  .lost svg { width: 100%; height: auto; overflow: visible; }
+  .lost .thread { fill: none; stroke-width: 3; stroke-linecap: round; }
+  .lost .fray { fill: none; stroke-width: 1.4; stroke-linecap: round; opacity: .8; }
+  .lost .cta-row { display: flex; flex-wrap: wrap; gap: 14px; }
+  .lost p { margin: 0; max-width: 46ch; }
+  @media (prefers-reduced-motion: no-preference) {
+    .lost .fray { transform-box: fill-box; transform-origin: left center; animation: sway 3.2s ease-in-out infinite alternate; }
+    .lost .fray:nth-of-type(2n) { animation-duration: 2.6s; animation-delay: -1s; }
+    @keyframes sway { to { rotate: 4deg; } }
+  }
+</style>
+</head>
+<body>
+<main class="lost" id="main">
+  <div class="lost-in">
+    <p class="eyebrow mono">404 · not here</p>
+    <!-- five dyed threads run in and fray where the page should have been -->
+    <svg viewBox="0 0 720 150" aria-hidden="true">
+      <g>
+        <path class="thread" style="stroke: var(--image)" d="M0 30H430"/>
+        <path class="thread" style="stroke: var(--video)" d="M0 52H462"/>
+        <path class="thread" style="stroke: var(--audio)" d="M0 74H418"/>
+        <path class="thread" style="stroke: var(--d3)" d="M0 96H450"/>
+        <path class="thread" style="stroke: var(--language)" d="M0 118H426"/>
+      </g>
+      <g>
+        <path class="fray" style="stroke: var(--image)" d="M430 30c24-2 40-14 62-12M430 30c22 4 34 12 50 22"/>
+        <path class="fray" style="stroke: var(--video)" d="M462 52c18-6 30-4 52-14M462 52c20 6 30 2 46 12"/>
+        <path class="fray" style="stroke: var(--audio)" d="M418 74c26 0 38-10 58-8M418 74c18 8 28 16 52 16"/>
+        <path class="fray" style="stroke: var(--d3)" d="M450 96c22-8 34-2 50-12M450 96c24 4 30 14 56 14"/>
+        <path class="fray" style="stroke: var(--language)" d="M426 118c20-4 36 2 56-6M426 118c16 6 30 14 44 12"/>
+      </g>
+    </svg>
+    <h1 class="display">This thread runs out.</h1>
+    <p>There is no page at this address. It may have moved, or the link was cut short.</p>
+    <div class="cta-row">
+      <a class="btn big" href="/">Back to null</a>
+      <a class="btn quiet big" href="https://github.com/jeelnadaa/null/releases/latest">Download</a>
+    </div>
+  </div>
+</main>
+</body>
+</html>
